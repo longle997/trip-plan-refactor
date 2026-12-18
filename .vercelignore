@@ -1,0 +1,17 @@
+.env
+.env.*
+**/.env
+**/.env.*
+**/*.env
+!**/.env.example
+.git
+.sdlc
+.ai-sdlc
+.agents
+.codex
+ai-sdlc-workflow-main
+**/node_modules
+**/dist
+**/.temp
+**/.venv
+**/__pycache__

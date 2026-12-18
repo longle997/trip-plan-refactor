@@ -1,0 +1,7 @@
+# Architecture
+
+- **OBSERVED** — The [UI mockup](../../.superpowers/brainstorm/1569-1796313814/content/trip-planner-mock-ui.html) is a standalone HTML document with inline CSS and JavaScript. `renderSection` switches between itinerary, people, expenses, hotel, transit, and custom sections. The prototype simulates sharing and voting and keeps edits and image uploads in the current session.
+- **OBSERVED** — [Phase 02](../../docs/superpowers/requirements/phase-02-frontend-implementation/README.md) specifies React and JavaScript, reused controls, Vietnamese UI, and VND. [Phase 04](../../docs/superpowers/requirements/phase-04-backend-implementation/README.md) specifies a Python FastAPI API with request and response models.
+- **OBSERVED** — The [release ticket](../../docs/superpowers/requirements/phase-06-deployment/P6-02-release.md) specifies Vercel for both app tiers and Supabase for Postgres, Auth, and private image storage. The [original spec](../../docs/superpowers/specs/2026-12-03-trip-planner-design.md) and [production readiness ticket](../../docs/superpowers/requirements/phase-06-deployment/P6-01-production-readiness.md) still refer to Sites and D1.
+- **INFERRED** — Use the release ticket as the planned infrastructure baseline and resolve the conflicting requirements before taking up database or deployment work.
+- **UNKNOWN** — The checkout has no React or FastAPI application directories, database migrations, or deployment configuration. Final project paths, API routes, and schema are open.

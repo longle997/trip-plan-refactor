@@ -1,0 +1,7 @@
+# Codex-native project host
+
+- The coordinator is the main Codex agent invoking `$sdlc-work`; skills live in `.agents/skills/`, project roles in `.codex/agents/`, and project settings/rules in `.codex/`. Discovery depends on the active trusted project configuration and host version. Do not install or enable a plugin to run this harness.
+- The six named native roles are `intent`, `spec`, `architect`, `developer`, `reviewer`, `researcher`. Their TOMLs are lightweight adapters; canonical role procedures are under `references/roles/`. Use a new Reviewer session with exact snapshot/evidence after Feature/Bug code changes. Do not treat `/review` or a stated non-editing prompt as proof of a distinct session or enforced read-only permissions.
+- Agent TOMLs may specify `model` and `model_reasoning_effort` when supported. Omitted fields use host/session defaults. Report actual model/effort only from host evidence, else `unknown`; inspect `references/core/model-routing.md` before dispatch. Do not invent unavailable identifiers or claim selection from configuration.
+- Custom agents inherit the parent permissions, sandbox and approval policy; instructions cannot establish a tighter sandbox. Verify actual roots and access; visibility or `--add-dir` is not task edit authorization. If the runtime cannot prove reviewer independence, report review pending.
+- Native skill/agent discovery, dispatch and project rules must be checked in a real fresh session in the installed host/version. A parseable TOML or static test is not runtime evidence.

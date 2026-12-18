@@ -1,0 +1,11 @@
+# Codex-native dispatch and route evidence
+
+Codex-native custom agent definitions live in `.codex/agents/{intent,spec,architect,developer,reviewer,researcher}.toml`. Each delegates to its canonical role procedure in `references/roles/`. The main Codex agent owns coordination and may perform applicable non-review responsibilities inline; choose a native role only when independence, specialization or safe parallel work is useful and allowed by the active host. A fresh independent Reviewer remains mandatory after Feature/Bug code changes.
+
+Model and reasoning configuration belongs to each native agent TOML and the active host. If `model` or `model_reasoning_effort` is omitted, use the host/session default; omission does not prove numerical effort or a particular model. Do not hardcode unavailable model identifiers. Project config files are requests, not proof that a model ran.
+
+For each actual delegated stage, record the agent role, dispatch/session evidence, requested model/effort when explicitly set, and host-reported actual model/effort. Unknown is `unknown`, not inferred from a profile, request or agent self-report. If the host cannot verify a selection, record `not_verified`. The Coordinator, not the agent, owns any route receipt and checks host evidence. Inline work is reported as inline with actual model/effort only if host evidence supports it. Do not claim fallback without host evidence.
+
+A suggested receipt is `MODEL_ROUTE: role=<role>; dispatch=<inline|subagent>; requested_model=<model|host_default>; actual_model=<host-reported|unknown>; requested_effort=<effort|host_default>; actual_effort=<host-reported|unknown>; status=<applied|fallback|not_verified>; evidence_ref=<host-event|unavailable>`. Adapt compactly when no meaningful model-selection event exists; never self-certify.
+
+Native agent configuration and Markdown do not enforce a new sandbox. Custom agents inherit the parent session's effective permissions and host policy. Do not claim read-only isolation from an instruction or agent file; verify the runtime boundary independently. See `references/hosts/codex.md` for project-specific host checks and `references/practices/delegation.md` for bounded handoffs.

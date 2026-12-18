@@ -1,0 +1,7 @@
+# Testing and verification
+
+- **OBSERVED** — [Phase 05](../../docs/superpowers/requirements/phase-05-integration-test/README.md) defines integration outcomes. The tickets cover [trip journeys](../../docs/superpowers/requirements/phase-05-integration-test/P5-01-trip-journeys.md), [collaboration and access](../../docs/superpowers/requirements/phase-05-integration-test/P5-02-collaboration-and-access.md), and [responsive behavior and recovery](../../docs/superpowers/requirements/phase-05-integration-test/P5-03-responsive-and-recovery.md).
+- **OBSERVED** — The [release ticket](../../docs/superpowers/requirements/phase-06-deployment/P6-02-release.md) gives the updated access checks for guests, signed-in members, nonmembers, and removed members. The [sections ticket](../../docs/superpowers/requirements/phase-02-frontend-implementation/P2-03-sections-and-presets.md) adds checks for bill replacement, voting and ties, hotel removal, and transit entries.
+- **OBSERVED** — The [HTML mockup](../../.superpowers/brainstorm/1569-1796313814/content/trip-planner-mock-ui.html) can be opened directly for a manual UI check. The checkout contains no application test suite or CI workflow.
+- **INFERRED** — Use the current release and frontend acceptance criteria to update Phase 05 before treating it as the end-to-end test baseline.
+- **UNKNOWN** — No application build or test command is defined yet. Independent reviewer execution was outside this setup run.

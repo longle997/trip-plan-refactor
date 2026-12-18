@@ -1,0 +1,131 @@
+{
+  "schema_version": 1,
+  "generated_by": {
+    "plugin": "ai-sdlc",
+    "version": "0.10.0"
+  },
+  "generated_at": "2026-12-04T14:48:32+07:00",
+  "freshness": "verified",
+  "roots": [
+    {
+      "alias": "trip-plan",
+      "path": ".",
+      "source_revision": "bb72c8fa5865a42754cfde99dadbdff36a95c5d4",
+      "dirty_source_paths": [
+        ".agents/plugins/marketplace.json",
+        ".codex/config.toml",
+        ".superpowers/brainstorm/1569-1796313814/content/trip-planner-mock-ui.html",
+        "docs/superpowers/requirements/phase-02-frontend-implementation/P2-02-itinerary-grid.md",
+        "docs/superpowers/requirements/phase-02-frontend-implementation/P2-03-sections-and-presets.md",
+        "docs/superpowers/requirements/phase-02-frontend-implementation/README.md",
+        "docs/superpowers/requirements/phase-04-backend-implementation/README.md",
+        "docs/superpowers/requirements/phase-06-deployment/P6-02-release.md",
+        "docs/superpowers/specs/2026-12-03-trip-planner-design.md"
+      ],
+      "source_files": [
+        {
+          "path": ".agents/plugins/marketplace.json",
+          "blob_sha": "1b2c04be8894c236fa5be35e1840df4f4de115f0",
+          "status": "dirty"
+        },
+        {
+          "path": ".codex/config.toml",
+          "blob_sha": "116520db6c076fbeef29b7630722ef07bec87324",
+          "status": "dirty"
+        },
+        {
+          "path": ".superpowers/brainstorm/1569-1796313814/content/trip-planner-mock-ui.html",
+          "blob_sha": "a93626db3024a92176b506dd85d01d2ca8297f4e",
+          "status": "dirty"
+        },
+        {
+          "path": "docs/superpowers/requirements/README.md",
+          "blob_sha": "bc93aff1e06074ced4d95d80a7b9f4a5e29d3d82",
+          "status": "clean"
+        },
+        {
+          "path": "docs/superpowers/requirements/phase-02-frontend-implementation/P2-02-itinerary-grid.md",
+          "blob_sha": "e4dab0849fd7970f3f087ff24cef35a0ed7c274f",
+          "status": "dirty"
+        },
+        {
+          "path": "docs/superpowers/requirements/phase-02-frontend-implementation/P2-03-sections-and-presets.md",
+          "blob_sha": "2e0b22ff9450e8ecd689aab9b35e258b78620f19",
+          "status": "dirty"
+        },
+        {
+          "path": "docs/superpowers/requirements/phase-02-frontend-implementation/README.md",
+          "blob_sha": "a3aaa5f140f7a98d96212bb9f03e110312098497",
+          "status": "dirty"
+        },
+        {
+          "path": "docs/superpowers/requirements/phase-03-database/P3-01-trip-data-model.md",
+          "blob_sha": "663c5d3828feef9c696e15993a6647b24e4bf6cb",
+          "status": "clean"
+        },
+        {
+          "path": "docs/superpowers/requirements/phase-04-backend-implementation/P4-01-trip-access.md",
+          "blob_sha": "963931c8997ba22432e4ae388d64ff6eb055adee",
+          "status": "clean"
+        },
+        {
+          "path": "docs/superpowers/requirements/phase-04-backend-implementation/P4-02-trip-content-operations.md",
+          "blob_sha": "9a0bf81b83fd45f10da379d3ccc791b5139dc31f",
+          "status": "clean"
+        },
+        {
+          "path": "docs/superpowers/requirements/phase-04-backend-implementation/P4-03-link-rotation.md",
+          "blob_sha": "225c370c49f99f839d96672aaf500a71ff384f98",
+          "status": "clean"
+        },
+        {
+          "path": "docs/superpowers/requirements/phase-04-backend-implementation/README.md",
+          "blob_sha": "3069c3411e15b5432dae3b4f0e03838b6cf6a93e",
+          "status": "dirty"
+        },
+        {
+          "path": "docs/superpowers/requirements/phase-05-integration-test/P5-01-trip-journeys.md",
+          "blob_sha": "250397c80aac1bd6ffcadabe1c90bc6a991555b8",
+          "status": "clean"
+        },
+        {
+          "path": "docs/superpowers/requirements/phase-05-integration-test/P5-02-collaboration-and-access.md",
+          "blob_sha": "b100be7211127f66a24ddec9135b3c9cc65ad0d8",
+          "status": "clean"
+        },
+        {
+          "path": "docs/superpowers/requirements/phase-05-integration-test/P5-03-responsive-and-recovery.md",
+          "blob_sha": "f1d991e5368f5824f728a956c9966e922e9ba3e0",
+          "status": "clean"
+        },
+        {
+          "path": "docs/superpowers/requirements/phase-05-integration-test/README.md",
+          "blob_sha": "a3f212732975958dad92896d8c5cbd9871ad6e5f",
+          "status": "clean"
+        },
+        {
+          "path": "docs/superpowers/requirements/phase-06-deployment/P6-01-production-readiness.md",
+          "blob_sha": "0e64cd271cc55124514af6a6184e4a447526372a",
+          "status": "clean"
+        },
+        {
+          "path": "docs/superpowers/requirements/phase-06-deployment/P6-02-release.md",
+          "blob_sha": "d1ca4fe453a7473279a4d86b08d8b4d7df4710c8",
+          "status": "dirty"
+        },
+        {
+          "path": "docs/superpowers/specs/2026-12-03-trip-planner-design.md",
+          "blob_sha": "70bb98c1c908d0fee4927fefc2743ecc729fbb7c",
+          "status": "dirty"
+        }
+      ]
+    }
+  ],
+  "generated_files": [
+    "index.md",
+    "architecture.md",
+    "testing.md",
+    "contracts.md",
+    "manifest.json"
+  ]
+}

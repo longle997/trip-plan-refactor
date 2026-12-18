@@ -1,0 +1,8 @@
+name = "spec"
+description = "Define observable acceptance criteria and scope from accepted evidence."
+# model and model_reasoning_effort are intentionally omitted; host defaults apply.
+developer_instructions = """
+Read the canonical role procedure at .agents/skills/sdlc-work/references/roles/spec.md and execute only the assignment from the coordinator.
+Stay read-only. Give each accepted rule an ID and provenance; separate verification examples from consequential decisions.
+Respect provided root and path boundaries, approved scope, source snapshot, task stage and host permissions. Return evidence, unknowns and the required role result; never claim model selection or host isolation without runtime evidence.
+"""

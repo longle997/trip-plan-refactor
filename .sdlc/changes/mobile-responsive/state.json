@@ -1,0 +1,96 @@
+{
+  "schema_version": 1,
+  "task_id": "mobile-responsive",
+  "task_type": "feature",
+  "requested_mode": "extended",
+  "mode": "extended",
+  "mode_reason": "User requested Feature Extend; applies Extended approval checkpoints.",
+  "current_stage": "implementation",
+  "status": "blocked",
+  "request_ref": "User request to test frontend responsiveness for phone access",
+  "source_references": [
+    "docs/superpowers/requirements/phase-05-integration-test/P5-03-responsive-and-recovery.md",
+    "frontend/src/styles.css",
+    "frontend/package.json"
+  ],
+  "repository_roots": [
+    "/home/long/trip_plan/trip-plan"
+  ],
+  "edit_scope": "Frontend responsive testing and fixes; preserve existing work",
+  "baseline": {
+    "head": "b1fa6f7cdb1f5066e98bbe9e3c569c2baa1f7393",
+    "unstaged_diff_sha256": "344b1488a6f164c7ef1148fbeabbcbff53c5eecd02bc2951ebf73d24dd74aafd",
+    "staged_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "untracked_path_list_sha256": "f7bdd1fad49f9bb247c76b31e11b0cc1c9d437f8525d6d09a9e4f4415667b533"
+  },
+  "stages": {
+    "intent": {
+      "status": "approved",
+      "revision": 1,
+      "artifact": "01-intent.md",
+      "approval": {
+        "revision": 1,
+        "response": "approve",
+        "timestamp": "2026-12-07T05:42:14Z"
+      }
+    },
+    "spec": {
+      "status": "approved",
+      "revision": 1,
+      "artifact": "02-spec.md",
+      "approval": {
+        "revision": 1,
+        "response": "approve",
+        "timestamp": "2026-12-07T05:44:49Z"
+      },
+      "evidence": [
+        "docs/superpowers/requirements/phase-05-integration-test/P5-03-responsive-and-recovery.md",
+        "frontend/src/styles.css"
+      ]
+    },
+    "plan": {
+      "status": "approved",
+      "revision": 1,
+      "artifact": "03-plan.md",
+      "approval": {
+        "revision": 1,
+        "response": "approve",
+        "timestamp": "2026-12-07T05:47:07Z"
+      },
+      "evidence": [
+        "frontend/package.json",
+        "frontend/src/service.js",
+        "frontend/src/sample.js",
+        "frontend/src/styles.css",
+        "browser host unavailable; Chrome version observed"
+      ]
+    },
+    "implementation": {
+      "status": "blocked",
+      "revision": 2,
+      "artifact": "04-implementation.md",
+      "evidence": [
+        "browser control host unavailable",
+        "frontend npm test: 48 passed with Vite WebSocket warnings",
+        "frontend npm run build: passed",
+        "actual mobile UI checks not run",
+        "local frontend HTTP 200",
+        "browser access host unavailable on retry",
+        "User supplied external Chrome report: 390x844 home and trip navigation passed, itinerary edit/delete targets ~29x31 and 27x27; touch scrolling and real-device workflows not verified.",
+        "user-reported Chrome 390x844 home and two trip sections checked; small touch targets observed",
+        "mobile CSS changes target 44px action controls",
+        "frontend npm test 48 passed; build passed; git diff --check passed",
+        "post-change browser and touch verification not run",
+        "Phase 06 follow-up: mobile header wrapping, navigation targets and dialog CSS adjusted",
+        "frontend npm test: 18 test files passed; npm run build passed",
+        "separate native reviewer rechecked revised CSS; no further code-supported defects, responsive verification blocked",
+        "table layout decision pending; browser host unavailable"
+      ],
+      "reason": "Phase 06 implementation is partial; mobile browser and device checks are unavailable and the table layout decision is pending."
+    },
+    "review": {
+      "status": "pending",
+      "revision": 0
+    }
+  }
+}

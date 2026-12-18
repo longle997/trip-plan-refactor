@@ -1,0 +1,47 @@
+# AI Agent Workflow Setup v1.2
+
+One setup kit for GitHub Copilot, Cursor, Claude Code and Codex. Configure project-specific agents, shared rules and skills for a single repository or multiple repositories. No plugin or installer required.
+
+## Quick start
+
+1. Open your project (or its existing workspace) in your coding assistant. Extract this complete kit or clone the kit repository into an accessible location; keep its directory structure, including hidden folders. You may keep the kit outside application repositories. The assistant must be able to read it.
+2. Tell the AI:
+
+   > Use this kit and setup for me.
+
+3. Answer the setup questions about coding assistants, backend/frontend/SQL/Terraform scope, repository locations and workspace, existing conventions, tests, models and optional integrations. If multiple repositories are needed, follow the workspace instructions provided by the assistant.
+4. Review the proposed files and approve at Stop 0. The assistant creates only approved configuration, then validates it and reports any pending host checks. Review and commit the setup yourself.
+
+## Instructions for the AI — start here
+
+When the developer asks to use this kit for setup (including the short prompt above), treat this README as the public entry point. Read [coordinator.md](coordinator.md) in full, then follow its interview, inspection, module selection, Stop 0 approval, generation and validation instructions. Resolve links relative to this kit's actual directory. Read only selected host guides and required setup modules. If the kit or required repositories are not accessible, ask for the missing location/access; do not guess or silently substitute a different workflow. Do not create files or alter IDE settings before Stop 0. Do not install this README or coordinator as an always-on runtime instruction or agent. For an existing installation, inspect and reconcile it with approval; preserve customizations.
+
+The coordinator is the internal setup procedure, not a runtime Coordinator. Once installed, the selected IDE's main agent handles daily tasks.
+
+## Daily use
+
+| Task | Copilot / Cursor / Claude Code* | Codex* |
+|---|---|---|
+| Small feature | `/implement-feature quick Add tooltip` | `$implement-feature quick Add tooltip` |
+| Normal feature | `/implement-feature standard APP-101` | `$implement-feature standard APP-101` |
+| Complex feature | `/implement-feature extended APP-102` | `$implement-feature extended APP-102` |
+| Bug repair | `/fix-bug APP-103` | `$fix-bug APP-103` |
+| Beginner-friendly explanation | `/explain-code simple How does login work?` | `$explain-code simple How does login work?` |
+| In-depth explanation | `/explain-code technical Trace login across FE and BE` | `$explain-code technical Trace login across FE and BE` |
+
+*Use the verified native skill invocation or approved explicit-file fallback for your installed host. These are prompts, not shell commands. Feature defaults to `standard`; explanation defaults to `simple`.
+
+`explain-code` is strictly read-only: it traces real source code, uses diagrams and cites actual snippets with repository paths and line ranges. It does not implement changes, run tests, call application endpoints or create task notes. See the [explanation skill](templates/runtime/.agents/skills/explain-code/SKILL.md) for its complete behavior.
+
+## Kit structure and maintenance
+
+- [coordinator.md](coordinator.md): internal setup interview and approval.
+- [setup/](setup/): workspace, shared configuration, agent templates and validation.
+- [hosts/](hosts/): native integration instructions; load only selected hosts.
+- [templates/runtime/](templates/runtime/): portable runtime content to install into the project.
+
+Customize installed canonical rules, skills and roles, not native wrappers. Changes to this distribution do not automatically upgrade installed projects. To add the explanation skill to an existing installation, use the same setup prompt and approve only the necessary changes. No new runtime agent is required.
+
+## Sources and compatibility
+
+Project philosophy: [original base.md](https://github.com/longle997/ai-sdlc-workflow/blob/main/base.md). Feature depth and evidence-driven bug repair are informed by [Pirates SDLC](https://github.com/khanhtoanng/pirates-sdlc-plugins/tree/main); no dependency on its runtime. Host references are included in the host guides, checked December 8, 2026. Installed capabilities and enterprise policies may differ. Cursor legacy documentation redirected to newer product documentation during research; verify paths against the actual installation. Static package checks do not establish host execution success.

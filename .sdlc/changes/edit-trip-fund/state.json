@@ -1,0 +1,92 @@
+{
+  "schema_version": 1,
+  "task_id": "edit-trip-fund",
+  "task_type": "feature",
+  "requested_mode": "extended",
+  "mode": "extended",
+  "mode_reason": "Requested extended; changes a persisted fund invariant across UI, API and database.",
+  "current_stage": "implementation",
+  "status": "invalidated",
+  "request_ref": "User request to edit initial and additional fund amounts",
+  "source_references": [
+    "frontend/src/Fund.jsx",
+    "backend/app/store.py",
+    "supabase/migrations/20261205000000_tripplan_schema.sql"
+  ],
+  "repository_roots": [
+    "/home/long/trip_plan/trip-plan"
+  ],
+  "edit_scope": "Fund UI, service and database migration; preserve existing work",
+  "baseline": {
+    "head": "afb9cf64a612bb6cb9bbaffab3390e8ecc5dc781",
+    "unstaged_diff_sha256": "99d7bdade66679157ac704027e4d9cf35403a67c91cd728447764b2c3bffc413",
+    "untracked_path_list_sha256": "508c65329efe6a049d2917e75e4f4c89c03b8f5526b52150c3f5352c4d6347cb"
+  },
+  "stages": {
+    "intent": {
+      "status": "approved",
+      "revision": 1,
+      "artifact": "01-intent.md",
+      "approval": {
+        "revision": 1,
+        "response": "approve",
+        "timestamp": "2026-12-06T15:14:21Z"
+      }
+    },
+    "spec": {
+      "status": "approved",
+      "revision": 1,
+      "artifact": "02-spec.md",
+      "approval": {
+        "revision": 1,
+        "response": "approve",
+        "timestamp": "2026-12-06T15:16:26Z"
+      },
+      "evidence": [
+        "frontend/src/Fund.jsx",
+        "backend/app/store.py",
+        "supabase/migrations/20261205000000_tripplan_schema.sql",
+        "user selected replace amount without history"
+      ]
+    },
+    "plan": {
+      "status": "approved",
+      "revision": 1,
+      "artifact": "03-plan.md",
+      "approval": {
+        "revision": 1,
+        "response": "approve",
+        "timestamp": "2026-12-06T15:19:07Z"
+      },
+      "evidence": [
+        "frontend/src/Fund.jsx",
+        "frontend/src/fund.test.js",
+        "backend/app/store.py",
+        "backend/tests/test_store.py",
+        "supabase/tests/schema_integrity.sql",
+        "supabase/migrations/20261205000000_tripplan_schema.sql"
+      ]
+    },
+    "implementation": {
+      "status": "invalidated",
+      "revision": 1,
+      "artifact": "04-implementation.md",
+      "approval": null,
+      "evidence": [
+        "frontend 46 passed; build passed",
+        "backend 42 passed against disposable PostgreSQL",
+        "schema smoke passed",
+        "git diff --check passed"
+      ],
+      "snapshot": {
+        "review_bundle": "/tmp/edit-fund-review.json",
+        "sha256": "b921389fe4bb8fe235b89e5ef6a148c91fd8aa353339d4dab5e924ac2226f788"
+      },
+      "invalidation_reason": "User requested top-up dates and compact fund controls; the implementation source and snapshot are changing."
+    },
+    "review": {
+      "status": "pending",
+      "revision": 0
+    }
+  }
+}

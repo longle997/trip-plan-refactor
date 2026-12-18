@@ -1,0 +1,4 @@
+# Literal external-mutation prefixes only. This is not a complete sandbox.
+prefix_rule(pattern = ["git", "push"], decision = "prompt", justification = "Pushing changes requires authorization.", match = ["git push origin main"], not_match = ["git status"])
+prefix_rule(pattern = ["gh", "pr", "merge"], decision = "prompt", justification = "Merging a pull request requires authorization.", match = ["gh pr merge 42"], not_match = ["gh pr view 42"])
+prefix_rule(pattern = ["gh", "release", "create"], decision = "prompt", justification = "Publishing a release requires authorization.", match = ["gh release create v1"], not_match = ["gh release list"])

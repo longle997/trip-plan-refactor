@@ -1,0 +1,8 @@
+[plugins."ai-sdlc@tripplan-local"]
+enabled = false
+
+[plugins."ai-sdlc@ai-sdlc-local"]
+enabled = false
+
+# Project agent profiles are discovered from .codex/agents/ in trusted workspaces.
+# Model and reasoning settings inherit the session unless set in an agent profile.
