@@ -1,0 +1,8 @@
+{
+  "name": "tripplan-local-browser-tests",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node four-day.mjs" },
+  "devDependencies": { "playwright": "1.66.0" }
+}

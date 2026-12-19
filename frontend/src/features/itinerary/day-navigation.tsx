@@ -1,0 +1,79 @@
+import { useEffect, useId, useRef } from 'react'
+import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react'
+import type { TripDay } from '@/shared/lib/contracts'
+import { useLanguage } from '@/shared/lib/i18n'
+import { Button } from '@/shared/ui/button'
+import { formatNavigationDate } from './navigation-date'
+
+type DayNavigationProps = {
+  days: TripDay[]
+  selectedDate: string | null
+  onSelect: (date: string | null) => void
+}
+
+export function DayNavigation({ days, selectedDate, onSelect }: DayNavigationProps) {
+  const { t, locale } = useLanguage()
+  const strip = useRef<HTMLDivElement>(null)
+  const dateDescription = useId()
+  const current = days.findIndex(day => day.date === selectedDate)
+  const all = current < 0
+
+  useEffect(() => {
+    const row = strip.current
+    if (!row) return
+    function reveal() {
+      const selected = row?.querySelector<HTMLButtonElement>('[aria-pressed="true"]')
+      if (!row || !selected || !row.clientWidth) return
+      const viewport = row.getBoundingClientRect()
+      const item = selected.getBoundingClientRect()
+      if (item.left < viewport.left || item.right > viewport.right) {
+        row.scrollLeft += item.left - viewport.left - (viewport.width - item.width) / 2
+      }
+    }
+    reveal()
+    const resize = new ResizeObserver(reveal)
+    resize.observe(row)
+    return () => resize.disconnect()
+  }, [selectedDate])
+
+  const dateLabel = (day: TripDay) => formatNavigationDate(day.date, locale)
+  const dayLabel = (index: number) => t('day') + ' ' + (index + 1)
+
+  return <>
+    <div role="group" aria-label={t('itineraryDays')} className="grid h-14 min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-2.5 lg:hidden">
+      <Button variant={all ? 'default' : 'outline'} aria-pressed={all}
+        className="h-11 shrink-0 border-border-subtle px-2.5 text-xs font-semibold"
+        onClick={() => onSelect(null)}>{t('allDays')}</Button>
+      <div ref={strip} data-day-strip className="flex h-[52px] min-w-0 gap-1 overflow-x-auto overflow-y-hidden rounded-xl bg-muted p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        {days.map((day, index) => <Button key={day.date} type="button" aria-label={dayLabel(index)} aria-describedby={dateDescription + '-' + index}
+          variant={selectedDate === day.date ? 'default' : 'ghost'} aria-pressed={selectedDate === day.date}
+          className="h-11 min-w-[5.5rem] shrink-0 flex-col gap-0 px-2.5 font-semibold"
+          onClick={() => onSelect(day.date)}>
+          <span>{dayLabel(index)}</span>
+          <span id={dateDescription + '-' + index} className="text-[11px] leading-tight font-normal tabular-nums">{dateLabel(day)}</span>
+        </Button>)}
+      </div>
+    </div>
+    <div role="group" aria-label={t('itineraryDays')} className="hidden h-14 w-[348px] max-w-full shrink-0 items-center gap-1.5 rounded-xl border border-border-subtle bg-muted p-1 lg:flex">
+      <Button type="button" variant="secondary" size="icon" aria-label={t('previousDay')}
+        className="size-11 shrink-0" disabled={current <= 0}
+        onClick={() => onSelect(days[current - 1].date)}>
+        <ChevronLeft aria-hidden="true" />
+      </Button>
+      <span className="flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 text-xs font-bold" aria-live="polite">
+        {all ? t('allDays') : <><span>{dayLabel(current)}</span><span className="font-normal tabular-nums">{dateLabel(days[current])}</span></>}
+      </span>
+      <Button type="button" variant="secondary" size="icon" aria-label={t('nextDay')}
+        className="size-11 shrink-0" disabled={all || current >= days.length - 1}
+        onClick={() => onSelect(days[current + 1].date)}>
+        <ChevronRight aria-hidden="true" />
+      </Button>
+      <div className="ml-1 border-l border-border-subtle pl-2.5">
+        <Button type="button" variant="outline" className="h-11 border-border-subtle px-2.5 text-xs font-semibold"
+          disabled={!days.length} onClick={() => onSelect(all ? days[0].date : null)}>
+          <CalendarDays aria-hidden="true" />{all ? t('firstDay') : t('allDays')}
+        </Button>
+      </div>
+    </div>
+  </>
+}

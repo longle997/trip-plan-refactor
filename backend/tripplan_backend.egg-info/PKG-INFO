@@ -1,0 +1,11 @@
+Metadata-Version: 2.4
+Name: tripplan-backend
+Version: 0.1.0
+Summary: Local-only backend for the TripPlan clean rewrite
+Requires-Python: >=3.11
+Requires-Dist: fastapi<1,>=0.115.6
+Requires-Dist: pydantic<3,>=2.10
+Requires-Dist: uvicorn<1,>=0.34
+Provides-Extra: test
+Requires-Dist: httpx<1,>=0.28; extra == "test"
+Requires-Dist: starlette<2,>=0.44; extra == "test"
