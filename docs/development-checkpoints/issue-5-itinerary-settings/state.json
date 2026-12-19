@@ -1,0 +1,1 @@
+{"issue":5,"base":"0c9a5909b34a96395807a22b17af9bdccea22e97","stage":"red_confirmed","verification":"Two intentional PostgreSQL test failures: no add-day endpoint (404) and no stable day ID in the trip response. No application code changed.", "next":"Implement the stable day migration and revision-checked day mutations to make backend/tests/test_day_settings.py pass."}
