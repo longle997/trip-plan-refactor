@@ -1,0 +1,7 @@
+{
+  "task": "issue-3-supabase-auth",
+  "revision": 1,
+  "stage": "awaiting_plan_approval",
+  "base": "e164395e9f238de28579be47c4dd7cadb75e7257",
+  "next": "Approve revision 1 before changing application code or tests."
+}
