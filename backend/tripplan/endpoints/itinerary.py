@@ -4,7 +4,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Header, Path, Request
 
 from ..models.itinerary import (
-    AccessibleTrip, Activity, ActivityDraft, ItineraryImport, Trip, TripAccess, TripDraft, TripSummary,
+    AccessibleTrip, Activity, ActivityDraft, ActivityEdit, ItineraryImport, Trip, TripAccess, TripDraft, TripSummary,
 )
 from ..models.session import ShareLink
 from ..services.itinerary import ItineraryService
@@ -60,7 +60,7 @@ def create_activity(trip_id: UUID, day: TripDay, body: ActivityDraft, service: S
 
 @router.put("/trips/{trip_id}/days/{day}/activities/{activity_id}", dependencies=OWNER_ONLY)
 def edit_activity(
-    trip_id: UUID, day: TripDay, activity_id: UUID, body: ActivityDraft, service: Service
+    trip_id: UUID, day: TripDay, activity_id: UUID, body: ActivityEdit, service: Service
 ) -> Activity:
     return service.edit_activity(trip_id, day, activity_id, body)
 

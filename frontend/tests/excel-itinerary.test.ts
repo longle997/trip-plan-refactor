@@ -70,8 +70,9 @@ test('Replace sends exactly the activity IDs shown in preview, while Append omit
   const imported = [{ date: first.date, activities: [activity] }, { date: second.date, activities: [activity] }]
   const preview = makeImportPreview(imported, [first, second])
   first.activities.push({ ...activity, id: 'created-after-preview' })
-  assert.deepEqual(makeImportPayload('append', preview).days, imported)
-  assert.deepEqual(makeImportPayload('replace', preview).days, [
+  assert.deepEqual(makeImportPayload('append', preview, 8), { mode: 'append', days: imported })
+  assert.equal(makeImportPayload('replace', preview, 8).expectedRevision, 8)
+  assert.deepEqual(makeImportPayload('replace', preview, 8).days, [
     { ...imported[0], expectedActivityIds: ['already-shown'] },
     { ...imported[1], expectedActivityIds: [] },
   ])

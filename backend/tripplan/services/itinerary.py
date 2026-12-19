@@ -3,7 +3,7 @@ from datetime import date
 from hmac import compare_digest
 from uuid import UUID, uuid4
 
-from ..models.itinerary import Activity, ActivityDraft, Day, ItineraryImport, Trip, TripDraft, TripSummary
+from ..models.itinerary import Activity, ActivityDraft, ActivityEdit, Day, ItineraryImport, Trip, TripDraft, TripSummary
 from ..repositories.itinerary import ItineraryRepository
 from ..utils.calendar import inclusive_dates
 from ..utils.tokens import new_token, token_digest
@@ -17,10 +17,6 @@ class InvalidImport(Exception):
     """A batch cannot be applied to this trip."""
 
 
-class StaleImportPreview(Exception):
-    """The set of activities to replace changed after the preview."""
-
-
 class ItineraryService:
     def __init__(self, repository: ItineraryRepository):
         self.repository = repository
@@ -31,14 +27,17 @@ class ItineraryService:
     def create_trip(self, draft: TripDraft) -> Trip:
         summary = TripSummary(id=uuid4(), **draft.model_dump())
         self.repository.create_trip(summary)
-        return self._assemble(summary, {})
+        return self._assemble(summary, 0, {})
 
     def get_trip(self, trip_id: UUID) -> Trip:
-        summary = self._require_trip(trip_id)
+        snapshot = self.repository.read_itinerary(trip_id)
+        if snapshot is None:
+            raise NotFound("Trip not found.")
+        summary, revision, activities = snapshot
         by_day: dict[date, list[Activity]] = defaultdict(list)
-        for day, activity in self.repository.list_activities(trip_id):
+        for day, activity in activities:
             by_day[day].append(activity)
-        return self._assemble(summary, by_day)
+        return self._assemble(summary, revision, by_day)
 
     def create_activity(self, trip_id: UUID, day: date, draft: ActivityDraft) -> Activity:
         self._require_day(trip_id, day)
@@ -47,11 +46,11 @@ class ItineraryService:
         return activity
 
     def edit_activity(
-        self, trip_id: UUID, day: date, activity_id: UUID, draft: ActivityDraft
+        self, trip_id: UUID, day: date, activity_id: UUID, draft: ActivityEdit
     ) -> Activity:
         self._require_day(trip_id, day)
-        activity = Activity(id=activity_id, **draft.model_dump())
-        if not self.repository.update_activity(trip_id, day, activity):
+        activity = Activity(id=activity_id, **draft.model_dump(exclude={"expected_revision"}))
+        if not self.repository.update_activity(trip_id, day, activity, draft.expected_revision):
             raise NotFound("Activity not found.")
         return activity
 
@@ -85,8 +84,7 @@ class ItineraryService:
             for row in draft.days
             if row.expected_activity_ids is not None
         }
-        if not self.repository.import_activities(trip_id, draft.mode, activities, expected_ids):
-            raise StaleImportPreview("Activities changed after preview. Review the import again.")
+        self.repository.import_activities(trip_id, draft.mode, activities, expected_ids, draft.expected_revision)
         return self.get_trip(trip_id)
 
     def _require_trip(self, trip_id: UUID) -> TripSummary:
@@ -101,9 +99,9 @@ class ItineraryService:
             raise NotFound("Trip day not found.")
 
     @staticmethod
-    def _assemble(summary: TripSummary, by_day: dict[date, list[Activity]]) -> Trip:
+    def _assemble(summary: TripSummary, revision: int, by_day: dict[date, list[Activity]]) -> Trip:
         days = [
             Day(date=day, activities=by_day.get(day, []))
             for day in inclusive_dates(summary.start_date, summary.end_date)
         ]
-        return Trip(**summary.model_dump(), days=days)
+        return Trip(**summary.model_dump(), revision=revision, days=days)

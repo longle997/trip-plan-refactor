@@ -6,8 +6,8 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_vali
 
 from ..utils.calendar import IsoDate
 
-TripTitle = Annotated[str, StringConstraints(min_length=1, max_length=120)]
-ActivityTitle = Annotated[str, StringConstraints(min_length=1, max_length=160)]
+TripTitle = Annotated[str, StringConstraints(min_length=1, max_length=120, pattern=r"^[^\x00]*$")]
+ActivityTitle = Annotated[str, StringConstraints(min_length=1, max_length=160, pattern=r"^[^\x00]*$")]
 TimeText = Annotated[str, StringConstraints(pattern=r"^$|^([01][0-9]|2[0-3]):[0-5][0-9]$")]
 
 
@@ -31,8 +31,15 @@ class TripDraft(RequestModel):
 class ActivityDraft(RequestModel):
     title: ActivityTitle
     time: TimeText = ""
-    location: Annotated[str, StringConstraints(max_length=200)] = ""
-    notes: Annotated[str, StringConstraints(max_length=2000)] = ""
+    location: Annotated[str, StringConstraints(max_length=200, pattern=r"^[^\x00]*$")] = ""
+    notes: Annotated[str, StringConstraints(max_length=2000, pattern=r"^[^\x00]*$")] = ""
+
+
+Revision = Annotated[int, Field(strict=True, ge=0, le=9223372036854775807)]
+
+
+class ActivityEdit(ActivityDraft):
+    expected_revision: Revision = Field(alias="expectedRevision")
 
 
 class Activity(ActivityDraft):
@@ -52,6 +59,7 @@ class Day(BaseModel):
 
 
 class Trip(TripSummary):
+    revision: Revision
     days: list[Day]
 
 
@@ -71,10 +79,15 @@ class ImportDay(RequestModel):
 
 class ItineraryImport(RequestModel):
     mode: ImportMode
+    expected_revision: Revision | None = Field(default=None, alias="expectedRevision")
     days: list[ImportDay] = Field(min_length=1, max_length=366)
 
     @model_validator(mode="after")
     def validate_days(self) -> Self:
+        if self.mode == "replace" and self.expected_revision is None:
+            raise ValueError("Replace requires expectedRevision.")
+        if self.mode == "append" and "expected_revision" in self.model_fields_set:
+            raise ValueError("Omit expectedRevision in Append mode.")
         if len({day.date for day in self.days}) != len(self.days):
             raise ValueError("Import dates must be unique.")
         if sum(len(day.activities) for day in self.days) > 1000:

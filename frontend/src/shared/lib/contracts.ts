@@ -28,6 +28,7 @@ export interface TripDay {
 }
 
 export interface Trip extends TripSummary {
+  revision: number
   access: 'owner' | 'viewer'
   days: TripDay[]
 }

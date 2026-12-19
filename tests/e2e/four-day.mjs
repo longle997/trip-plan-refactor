@@ -173,6 +173,31 @@ try {
       await button('All days').click()
       for (const [expected] of activities) await page.getByText(expected, { exact: true }).first().waitFor()
       await shot('persisted-four-days')
+
+      // A second request saves after the form opens. The stale browser edit
+      // must not overwrite it or dismiss the editor and lose the user's draft.
+      await button('Edit activity').click()
+      await label('Notes', modal).fill('Unsaved conflicting note')
+      const firstDay = persisted.days[0]
+      const row = firstDay.activities[0]
+      const activityUrl = new URL(tripsPath + '/' + initial.id + '/days/' + firstDay.date +
+        '/activities/' + row.id, base).href
+      const latestFields = { title: row.title, time: row.time, location: row.location, notes: row.notes }
+      const peer = await page.request.put(activityUrl, {
+        data: { ...latestFields, expectedRevision: persisted.revision },
+      })
+      assert.equal(peer.status(), 200, await peer.text())
+      const stale = wait('PUT', /\/activities\/[^/]+$/)
+      await button('Save activity', modal).click()
+      assert.equal((await stale).status(), 409)
+      await modal.getByRole('alert').filter({ hasText: 'The itinerary changed' }).waitFor()
+      assert.equal(await label('Notes', modal).inputValue(), 'Unsaved conflicting note')
+      assert.equal(await button('Save activity', modal).isDisabled(), true)
+      await shot('stale-edit-blocked')
+      await button('Cancel', modal).click()
+      await page.reload()
+      await button('All days').click()
+      for (const [expected] of activities) await page.getByText(expected, { exact: true }).first().waitFor()
       if (!profile.isMobile) {
         await button('Choose first day').click()
         await page.getByText(activities[0][0], { exact: true }).first().waitFor()

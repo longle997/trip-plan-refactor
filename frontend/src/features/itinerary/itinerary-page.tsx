@@ -81,7 +81,7 @@ function Workspace({ trip, save, onImported }: {
 
   function openEditor(next: ActivityEditor, trigger: HTMLButtonElement) {
     editorTrigger.current = trigger
-    setEditor(next)
+    setEditor({ ...next, revision: trip.revision })
   }
 
   function closeEditor() {
@@ -103,7 +103,7 @@ function Workspace({ trip, save, onImported }: {
                 <p className="mt-1 text-sm text-muted-foreground">{t('dailyDescription')}</p>
               </div>
               {canEdit && addDate && <div className="fixed inset-x-0 bottom-0 z-10 flex flex-wrap items-center justify-end gap-2 border-t border-border bg-background px-3 pt-2 pb-[max(.5rem,env(safe-area-inset-bottom))] md:static md:w-auto md:border-0 md:bg-transparent md:p-0">
-                <ExcelImportDialog tripId={trip.id} days={trip.days} onImported={onImported} />
+                <ExcelImportDialog tripId={trip.id} days={trip.days} revision={trip.revision} onImported={onImported} />
                 <Button className="min-h-11 flex-1 font-bold md:flex-none"
                   onClick={event => openEditor({ date: addDate }, event.currentTarget)}><Plus /> {t('addActivity')}</Button>
               </div>}
@@ -145,7 +145,9 @@ function ItineraryResource({ id, viewKey, signedIn, showLocalDemo, sessionLoadin
   const { state, setState, retry } = useResource(load)
 
   async function save(editor: ActivityEditor, draft: ActivityDraft) {
-    const activity = await tripApi.saveActivity(id, editor.date, draft, editor.activity?.id)
+    if (editor.activity && editor.revision === undefined) throw new Error("Missing activity revision")
+    const activity = await tripApi.saveActivity(id, editor.date, draft, editor.activity && editor.revision !== undefined
+      ? { id: editor.activity.id, expectedRevision: editor.revision } : undefined)
     try {
       const trip = await tripApi.get(id)
       setState({ status: 'ready', data: trip })

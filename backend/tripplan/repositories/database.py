@@ -1,19 +1,30 @@
 from collections.abc import Iterator
-from contextlib import closing, contextmanager
-from pathlib import Path
-import sqlite3
+from contextlib import contextmanager
+from os import environ
+
+import psycopg
+from psycopg.rows import DictRow, dict_row
 
 
-class SqliteDatabase:
-    """Shared connection policy for local-only repository adapters."""
+def database_url() -> str:
+    dsn = environ.get("TRIPPLAN_DATABASE_URL", "").strip()
+    if not dsn:
+        raise RuntimeError("Set TRIPPLAN_DATABASE_URL to a dedicated PostgreSQL database.")
+    return dsn
 
-    def __init__(self, path: Path):
-        self.path = path
+
+class PostgresDatabase:
+    """One explicit transaction per repository operation; never falls back to SQLite."""
+
+    def __init__(self, dsn: str):
+        self._dsn = dsn
 
     @contextmanager
-    def connect(self) -> Iterator[sqlite3.Connection]:
-        with closing(sqlite3.connect(self.path)) as connection:
-            connection.row_factory = sqlite3.Row
-            connection.execute("PRAGMA foreign_keys = ON")
-            with connection:
-                yield connection
+    def connect(self, *, snapshot: bool = False) -> Iterator[psycopg.Connection[DictRow]]:
+        with psycopg.connect(
+            self._dsn, row_factory=dict_row, connect_timeout=5,
+            application_name="tripplan-local",
+        ) as connection:
+            if snapshot:
+                connection.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
+            yield connection

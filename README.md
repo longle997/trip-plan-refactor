@@ -10,7 +10,7 @@ parity or production identity. Keep the demo servers on loopback.
   Screens and translations are owned by features; global styles only set up
   Tailwind and shared theme tokens.
 - `backend/`: FastAPI with endpoints, services, repositories, models and
-  utilities. Local disposable SQLite only in this milestone.
+  utilities. This milestone uses PostgreSQL with explicit versioned migrations.
 - `tests/e2e/`: Playwright journeys for 1280 × 720 desktop and 390 × 844
   Touch Chromium, exercising the actual frontend and backend.
 - `docs/superpowers/plans/`: accepted direction, API contract, and milestone
@@ -18,11 +18,12 @@ parity or production identity. Keep the demo servers on loopback.
 
 ## Run locally
 
-Install Python 3.12+ dependencies using the backend README, then in two terminals:
+Create a dedicated local PostgreSQL database and install Python dependencies using the [backend README](backend/README.md), then in two terminals:
 
 ```sh
 # In backend/, with backend .venv activated:
-TRIPPLAN_DB_PATH=.local/tripplan.sqlite3 python -m uvicorn tripplan.main:create_app --factory --host 127.0.0.1 --port 8000
+python -m tripplan.migrate up
+python -m uvicorn tripplan.main:create_app --factory --host 127.0.0.1 --port 8000 --no-proxy-headers
 ```
 
 ```sh
@@ -41,15 +42,15 @@ a local demo session. No password is needed. Use only synthetic data.
   production sharing.
 - **Import Excel** downloads an English or Vietnamese itinerary template.
   Append keeps existing activities; Replace only affects dates in the sheet,
-  requires confirmation, and stops if activities were added or removed since
+  requires confirmation, and stops if the itinerary changed since
   preview. Other sections and embedded images are not supported in this slice.
 
 ## Verify
 
-- In `backend/`: `python -m unittest discover -s tests -v`.
+- In `backend/`: set `TRIPPLAN_TEST_DATABASE_URL` to a disposable local database and run `python -m unittest discover -s tests -v`.
 - In `frontend/`: `npm test && npm run build`.
 - Install Playwright with `cd tests/e2e && npm ci && npx playwright install chromium`.
   From the repository root, run `PYTHON="$PWD/backend/.venv/bin/python" bash tests/e2e/run-local.sh`.
   This starts both services on separate loopback ports, uses and removes a
-  fresh database, and writes screenshots and checks under `test-results/`.
+  unique test schema in `TRIPPLAN_TEST_DATABASE_URL`, and writes screenshots and checks under `test-results/`.
   If using an existing Chromium, set `PLAYWRIGHT_CHROMIUM_EXECUTABLE`.

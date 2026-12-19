@@ -1,7 +1,5 @@
 from hashlib import sha256
-from pathlib import Path
-import sqlite3
-from tempfile import TemporaryDirectory
+import psycopg
 from unittest import TestCase
 from unittest.mock import patch
 from uuid import uuid4
@@ -9,12 +7,12 @@ from uuid import uuid4
 from fastapi.testclient import TestClient
 
 from tripplan.main import create_app
+from pg_fixture import create_schema
 
 
 class SessionShareImportTests(TestCase):
     def setUp(self):
-        temp = self.enterContext(TemporaryDirectory())
-        self.db = Path(temp) / "tripplan.sqlite3"
+        self.db = create_schema(self)
         self.app = create_app(self.db)
         self.owner = self.browser()
         self.viewer = self.browser()
@@ -51,8 +49,8 @@ class SessionShareImportTests(TestCase):
         token = cookie_header.split("=", 1)[1]
         self.assertGreaterEqual(len(token), 40)
         self.assertNotIn(token, response.text)
-        with sqlite3.connect(self.db) as database:
-            data = "\n".join(database.iterdump())
+        with psycopg.connect(self.db) as database:
+            data = repr(database.execute("SELECT digest FROM local_sessions").fetchall())
         self.assertNotIn(token, data)
         self.assertIn(sha256(token.encode()).hexdigest(), data)
         self.assertEqual(self.owner.get("/api/session").json(), {"signedIn": True})
@@ -99,8 +97,8 @@ class SessionShareImportTests(TestCase):
         key = first.json()["key"]
         self.assertGreaterEqual(len(key), 40)
         self.assertIn("no-store", first.headers["Cache-Control"])
-        with sqlite3.connect(self.db) as database:
-            data = "\n".join(database.iterdump())
+        with psycopg.connect(self.db) as database:
+            data = repr(database.execute("SELECT digest FROM share_links").fetchall())
         self.assertNotIn(key, data)
         self.assertIn(sha256(key.encode()).hexdigest(), data)
         header = {"X-Trip-View-Key": key}
@@ -144,6 +142,7 @@ class SessionShareImportTests(TestCase):
         )
         output = self.owner.post(trip + "/itinerary-import", json={
             "mode": "replace",
+            "expectedRevision": output.json()["revision"],
             "days": [{"date": "2027-01-01", "activities": [{"title": "Thay mới"}],
                       "expectedActivityIds": list(reversed([
                           row["id"] for row in output.json()["days"][0]["activities"]
@@ -177,6 +176,8 @@ class SessionShareImportTests(TestCase):
             {"mode": "append", "days": [{"date": "2027-01-01", "activities": [{"title": "Too many"}] * 1001}]},
         ]
         for body in cases:
+            if body["mode"] == "replace":
+                body["expectedRevision"] = before["revision"]
             with self.subTest(size=len(str(body))):
                 response = self.owner.post(trip + "/itinerary-import", json=body)
                 self.assertEqual(response.status_code, 422, response.text[:200])
@@ -187,17 +188,12 @@ class SessionShareImportTests(TestCase):
         trip = self.trip()
         self.owner.post(trip + "/days/2027-01-01/activities", json={"title": "Keep"}).raise_for_status()
         before = self.owner.get(trip).json()
-        with sqlite3.connect(self.db) as database:
-            database.execute("""
-                CREATE TRIGGER prevent_synthetic_row
-                BEFORE INSERT ON activities WHEN NEW.title = 'Break on purpose'
-                BEGIN
-                    SELECT RAISE(ABORT, 'Synthetic rollback check');
-                END
-            """)
-        with self.assertRaises(sqlite3.IntegrityError):
+        with psycopg.connect(self.db) as database:
+            database.execute("ALTER TABLE activities ADD CONSTRAINT synthetic_rollback "
+                             "CHECK (title <> 'Break on purpose')")
+        with self.assertRaises(psycopg.IntegrityError):
             self.owner.post(trip + "/itinerary-import", json={
-                "mode": "replace", "days": [
+                "mode": "replace", "expectedRevision": before["revision"], "days": [
                     {"date": "2027-01-01", "activities": [{"title": "Would overwrite"}],
                      "expectedActivityIds": [before["days"][0]["activities"][0]["id"]]},
                     {"date": "2027-01-02", "activities": [{"title": "Break on purpose"}],
@@ -214,7 +210,7 @@ class SessionShareImportTests(TestCase):
             .raise_for_status().json()["id"]
             for day, title in (("2027-01-01", "First"), ("2027-01-02", "Second"))
         ]
-        payload = {"mode": "replace", "days": [
+        payload = {"mode": "replace", "expectedRevision": self.owner.get(trip).json()["revision"], "days": [
             {"date": "2027-01-01", "activities": [{"title": "Replace first"}],
              "expectedActivityIds": [first]},
             {"date": "2027-01-02", "activities": [{"title": "Replace second"}],
@@ -230,6 +226,7 @@ class SessionShareImportTests(TestCase):
         self.assertEqual(response.status_code, 409, response.text[:150])
         self.assertEqual(self.owner.get(trip).json(), before)
         # Compare identities, not totals: an equally sized but different list is stale too.
+        payload["expectedRevision"] = before["revision"]
         payload["days"][1]["expectedActivityIds"] = [second, str(uuid4())]
         response = self.owner.post(trip + "/itinerary-import", json=payload)
         self.assertEqual(response.status_code, 409)
@@ -238,6 +235,9 @@ class SessionShareImportTests(TestCase):
         other_context.post(
             trip + "/days/2027-01-03/activities", json={"title": "Outside the replacement"}
         ).raise_for_status()
+        response = self.owner.post(trip + "/itinerary-import", json=payload)
+        self.assertEqual(response.status_code, 409)
+        payload["expectedRevision"] = self.owner.get(trip).json()["revision"]
         response = self.owner.post(trip + "/itinerary-import", json=payload)
         self.assertEqual(response.status_code, 200, response.text[:150])
         self.assertEqual(
@@ -252,7 +252,7 @@ class SessionShareImportTests(TestCase):
         path = trip + "/itinerary-import"
         self.assertEqual(self.owner.post(path, json={"mode":"replace", "days":[day]}).status_code, 422)
         self.assertEqual(self.owner.post(path, json={
-            "mode":"replace", "days":[{**day, "expectedActivityIds":None}]
+            "mode":"replace", "expectedRevision":0, "days":[{**day, "expectedActivityIds":None}]
         }).status_code, 422)
         self.assertEqual(self.owner.post(path, json={
             "mode":"append", "days":[{**day, "expectedActivityIds":[]}]
@@ -261,5 +261,5 @@ class SessionShareImportTests(TestCase):
             "mode":"append", "days":[{**day, "expectedActivityIds":None}]
         }).status_code, 422)
         self.assertEqual(self.owner.post(path, json={
-            "mode":"replace", "days":[{**day, "expectedActivityIds":[]}]
+            "mode":"replace", "expectedRevision":0, "days":[{**day, "expectedActivityIds":[]}]
         }).status_code, 200)

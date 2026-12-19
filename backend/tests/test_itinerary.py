@@ -1,20 +1,17 @@
-from pathlib import Path
-from tempfile import TemporaryDirectory
 from unittest import TestCase
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
 
 from tripplan.main import create_app
+from pg_fixture import create_schema
 from tripplan.models.itinerary import ActivityDraft, TripDraft
 from tripplan.services.itinerary import ItineraryService, NotFound
 
 
 class ItineraryApiTests(TestCase):
     def setUp(self):
-        directory = TemporaryDirectory()
-        self.addCleanup(directory.cleanup)
-        self.database = Path(directory.name) / "tripplan.sqlite3"
+        self.database = create_schema(self)
         self.client = self.enterContext(
             TestClient(create_app(self.database), base_url="http://localhost", client=("127.0.0.1", 0))
         )
@@ -88,6 +85,7 @@ class ItineraryApiTests(TestCase):
         edited = self.client.put(f'{day}/{first.json()["id"]}', json={
             "title": "  Đi chợ  ", "time": "07:45", "location": "  Chợ Đà Lạt ",
             "notes": " Gặp ở cửa chính ",
+            "expectedRevision": self.client.get(api).json()["revision"],
         })
         self.assertEqual(edited.status_code, 200, edited.text)
         self.assertEqual(edited.json(), {
@@ -110,7 +108,7 @@ class ItineraryApiTests(TestCase):
         self.assertEqual(self.client.post(f"{api}/days/2027-02-25/activities", json={"title": "Test"}).status_code, 404)
         self.assertEqual(self.client.post(f"{api}/days/2027-02-30/activities", json={"title": "Test"}).status_code, 422)
         self.assertEqual(self.client.post(f"{api}/days/2027-02-26T00:00:00/activities", json={"title": "Test"}).status_code, 422)
-        self.assertEqual(self.client.put(f"{day}/{uuid4()}", json={"title": "Test"}).status_code, 404)
+        self.assertEqual(self.client.put(f"{day}/{uuid4()}", json={"title": "Test", "expectedRevision": 0}).status_code, 404)
         for payload in (
             {"title": " "}, {"title": "Test", "time": "24:00"},
             {"title": "Test", "time": "7:05"}, {"title": "Test", "notes": "x" * 2001},
@@ -128,7 +126,7 @@ class ItineraryApiTests(TestCase):
         activity = self.client.post(day, json=body).json()
         for different_trip, date in ((trip_id, "2027-02-27"), (other, "2027-02-26")):
             result = self.client.put(
-                f'/api/trips/{different_trip}/days/{date}/activities/{activity["id"]}', json=body
+                f'/api/trips/{different_trip}/days/{date}/activities/{activity["id"]}', json={**body, "expectedRevision": 0}
             )
             self.assertEqual(result.status_code, 404)
         self.assertEqual(

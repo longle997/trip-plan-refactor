@@ -14,6 +14,7 @@ import { validateActivity } from './activity-form'
 export interface ActivityEditor {
   date: string
   activity?: Activity
+  revision?: number
 }
 
 export function ActivityDialog({ editor, close, onSave }: {
@@ -28,7 +29,7 @@ export function ActivityDialog({ editor, close, onSave }: {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (pending) return
+    if (pending || error === "staleActivity") return
     const fields = new FormData(event.currentTarget)
     const result = validateActivity({
       title: String(fields.get('title') ?? ''),
@@ -43,7 +44,8 @@ export function ActivityDialog({ editor, close, onSave }: {
       await onSave(result.data)
       close()
     } catch (error: unknown) {
-      setError(error instanceof ApiError && error.status === 422 ? 'invalidRequest' : 'saveError')
+      setError(error instanceof ApiError && error.status === 409 ? 'staleActivity'
+        : error instanceof ApiError && error.status === 422 ? 'invalidRequest' : 'saveError')
       setPending(false)
     }
   }
@@ -76,7 +78,7 @@ export function ActivityDialog({ editor, close, onSave }: {
         {error && <p role="alert" className="text-sm text-destructive">{t(error)}</p>}
         <DialogFooter>
           <DialogClose asChild><Button type="button" variant="outline" disabled={pending}>{t('cancel')}</Button></DialogClose>
-          <Button type="submit" disabled={pending}>{t(pending ? 'saving' : 'saveActivity')}</Button>
+          <Button type="submit" disabled={pending || error === "staleActivity"}>{t(pending ? 'saving' : 'saveActivity')}</Button>
         </DialogFooter>
       </form>
     </DialogContent>

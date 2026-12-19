@@ -16,9 +16,10 @@ import {
 type UpdatedTrip = Trip & { access: 'owner' }
 type ImportError = 'downloadError' | 'serverError' | 'sessionError' | 'requestError' | ExcelWorkbookError
 
-export function ExcelImportDialog({ tripId, days, onImported }: {
+export function ExcelImportDialog({ tripId, days, revision, onImported }: {
   tripId: string
   days: readonly TripDay[]
+  revision: number
   onImported: (updated: UpdatedTrip) => void
 }) {
   const { language, locale } = useLanguage()
@@ -30,7 +31,8 @@ export function ExcelImportDialog({ tripId, days, onImported }: {
   const submitStarted = useRef(false)
   const [open, setOpen] = useState(false)
   const [mode, setMode] = useState<ImportMode>('append')
-  const [activities, setActivities] = useState<PreviewDay[]>([])
+  const [preview, setPreview] = useState<{ days: PreviewDay[]; revision: number }>()
+  const activities = preview?.days ?? []
   const [confirmed, setConfirmed] = useState(false)
   const [reading, setReading] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -48,7 +50,7 @@ export function ExcelImportDialog({ tripId, days, onImported }: {
       setError(undefined)
       setConfirmed(false)
       setReading(false)
-      setActivities([])
+      setPreview(undefined)
       setMode('append')
     }
     setOpen(next)
@@ -68,7 +70,7 @@ export function ExcelImportDialog({ tripId, days, onImported }: {
     const version = ++readingVersion.current
     const file = event.currentTarget.files?.[0]
     setError(undefined)
-    setActivities([])
+    setPreview(undefined)
     setConfirmed(false)
     if (!file) { setReading(false); return }
     setReading(true)
@@ -80,7 +82,7 @@ export function ExcelImportDialog({ tripId, days, onImported }: {
       validateWorkbookContainer(bytes)
       const { default: readWorkbook } = await import('read-excel-file/browser')
       const preview = makeImportPreview(parseItineraryWorkbook(await readWorkbook(bytes), days), days)
-      if (version === readingVersion.current) setActivities(preview)
+      if (version === readingVersion.current) setPreview({ days: preview, revision })
     } catch (error) {
       if (version === readingVersion.current) {
         if (inputRef.current) inputRef.current.value = ''
@@ -93,7 +95,7 @@ export function ExcelImportDialog({ tripId, days, onImported }: {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (submitStarted.current || reloadRequired || !confirmed || !activities.length || reading) return
+    if (submitStarted.current || reloadRequired || !confirmed || !preview || !activities.length || reading) return
     submitStarted.current = true
     setSaving(true)
     setError(undefined)
@@ -102,7 +104,7 @@ export function ExcelImportDialog({ tripId, days, onImported }: {
         method: 'POST',
         credentials: 'same-origin',
         headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-        body: JSON.stringify(makeImportPayload(mode, activities)),
+        body: JSON.stringify(makeImportPayload(mode, preview.days, preview.revision)),
       })
       if (!response.ok) {
         setConfirmed(false)

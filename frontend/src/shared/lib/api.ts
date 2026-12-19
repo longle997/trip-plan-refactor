@@ -39,10 +39,10 @@ export const tripApi = {
     return request<{ key: string }>('/trips/' + encodeURIComponent(id) + '/share-link', { method: 'POST' })
   },
   create(draft: TripDraft) { return request<Trip>('/trips', { method: 'POST', body: JSON.stringify(draft) }) },
-  saveActivity(tripId: string, date: string, draft: ActivityDraft, activityId?: string) {
-    return request<Activity>(activityPath(tripId, date) + (activityId ? '/' + encodeURIComponent(activityId) : ''), {
-      method: activityId ? 'PUT' : 'POST',
-      body: JSON.stringify(draft),
+  saveActivity(tripId: string, date: string, draft: ActivityDraft, edit?: { id: string; expectedRevision: number }) {
+    return request<Activity>(activityPath(tripId, date) + (edit ? '/' + encodeURIComponent(edit.id) : ''), {
+      method: edit ? 'PUT' : 'POST',
+      body: JSON.stringify(edit ? { ...draft, expectedRevision: edit.expectedRevision } : draft),
     })
   },
 }

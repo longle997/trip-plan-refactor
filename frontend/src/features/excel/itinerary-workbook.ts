@@ -56,8 +56,9 @@ export function makeImportPreview(imported: ImportedDay[], loadedDays: readonly 
   return imported.map(day => ({ ...day, expectedActivityIds: loaded.get(day.date) ?? [] }))
 }
 
-export function makeImportPayload(mode: ImportMode, preview: PreviewDay[]) {
-  return { mode, days: mode === 'replace' ? preview : preview.map(({ date, activities }) => ({ date, activities })) }
+export function makeImportPayload(mode: ImportMode, preview: PreviewDay[], revision: number) {
+  if (mode === 'replace') return { mode, expectedRevision: revision, days: preview }
+  return { mode, days: preview.map(({ date, activities }) => ({ date, activities })) }
 }
 
 export function makeItineraryTemplate(language: TemplateLanguage) {
