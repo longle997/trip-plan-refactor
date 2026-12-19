@@ -21,3 +21,11 @@ Start with red tests for day migration, undated date editing, destructive confir
 ### First checkpoint
 
 RED observed on real disposable PostgreSQL 17.12: both new day-settings acceptance tests failed for the planned gaps. Add-day returns 404 on this baseline; itinerary days do not have stable IDs. These failures are intentional on this development checkpoint, not a regression or review-ready branch.
+
+### Backend checkpoint: stable days
+
+Migration 0005 assigns each existing day a UUID, keeps empty days, and transfers activities without changing their IDs or content. A day can be added without a date or have that date changed without affecting activities. Deletion is revision-checked, requires explicit confirmation, does not affect another day, and cannot remove the last day. Day and activity writes resolve IDs within the locked trip; legacy date-keyed activity routes and Excel imports still resolve existing dated rows. Rollback refuses to lose day settings that the old contiguous range cannot represent.
+
+Verification: ran the backend suite against disposable PostgreSQL 17.12. 37 passed, one process-restart test skipped (requires a synthetic verified Supabase session), zero failures. The two original RED cases now pass. Additional coverage includes confirmed deletion, legacy data migration, safe rollback, and existing role/import regressions. No browser verification, deployment, or merge. The trip summary still carries its original creation range; reconcile how the UI displays the current itinerary dates in the next slice.
+
+Next: wire stable day IDs and nullable dates into desktop/mobile UI and Excel preflight; finish title/default grouping settings, simultaneous-update handling, schedule views, map links and custom columns. Run the full browser and Auth regression matrix before a PR or completion claim.

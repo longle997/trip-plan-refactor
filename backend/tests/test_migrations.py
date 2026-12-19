@@ -1,6 +1,6 @@
 from unittest import TestCase
 
-from psycopg.errors import UndefinedTable
+from psycopg.errors import RaiseException, UndefinedTable
 
 from pg_fixture import create_schema
 from tripplan.migrate import migrate, require_current, status
@@ -23,6 +23,7 @@ class MigrationTests(TestCase):
         self.assertEqual(migrate(db, 2), (1, 2))
         self.assertEqual(migrate(db, 3), (1, 2, 3))
         self.assertEqual(migrate(db, 4), (1, 2, 3, 4))
+        self.assertEqual(migrate(db, 5), (1, 2, 3, 4, 5))
         require_current(db)
         with db.connect() as conn:
             self.assertIsNone(conn.execute("SELECT owner_id FROM trips").fetchone()["owner_id"])
@@ -38,3 +39,26 @@ class MigrationTests(TestCase):
         self.assertEqual(migrate(db, 2), (1, 2))
         with db.connect() as conn:
             self.assertEqual(conn.execute("SELECT count(*) AS n FROM trips").fetchone()["n"], 0)
+
+    def test_itinerary_upgrade_backfills_empty_days_and_keeps_legacy_activity(self):
+        db = PostgresDatabase(create_schema(self, apply=False))
+        migrate(db, 4)
+        trip, activity = "10000000-0000-0000-0000-000000000001", "10000000-0000-0000-0000-000000000002"
+        with db.connect() as conn:
+            conn.execute("INSERT INTO trips (id, title, start_date, end_date) VALUES (%s, 'Legacy', '2027-01-01', '2027-01-02')", (trip,))
+            conn.execute("INSERT INTO activities (id, trip_id, day, title, time, location, notes) VALUES (%s, %s, '2027-01-02', 'Visit', '', '', 'Keep me')", (activity, trip))
+        migrate(db, 5)
+        with db.connect() as conn:
+            rows = conn.execute("SELECT d.date, a.notes FROM itinerary_days d LEFT JOIN activities a ON a.day_id = d.id ORDER BY d.position").fetchall()
+        self.assertEqual([(row["date"].isoformat(), row["notes"]) for row in rows],
+                         [("2027-01-01", None), ("2027-01-02", "Keep me")])
+        migrate(db, 4)
+        with db.connect() as conn:
+            saved = conn.execute("SELECT day, notes FROM activities WHERE id = %s", (activity,)).fetchone()
+            self.assertEqual((saved["day"].isoformat(), saved["notes"]), ("2027-01-02", "Keep me"))
+        migrate(db, 5)
+        with db.connect() as conn:
+            conn.execute("UPDATE itinerary_days SET date = NULL WHERE position = 0")
+        with self.assertRaisesRegex(RaiseException, "not representable"):
+            migrate(db, 4)
+        self.assertEqual(status(db), (1, 2, 3, 4, 5))

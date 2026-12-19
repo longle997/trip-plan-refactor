@@ -44,9 +44,38 @@ class DaySettingsTests(TestCase):
         self.assertEqual(created.status_code, 201)
         current = self.trip()
         target = self.path + f'/days/{day["id"]}'
-        self.assertEqual(self.client.request("DELETE", target, json={"expectedRevision": before["revision"]}).status_code, 409)
+        self.assertEqual(self.client.request("DELETE", target, json={"expectedRevision": before["revision"],"confirm": True}).status_code, 409)
         edited = self.client.put(target, json={"date": "2027-02-11", "expectedRevision": current["revision"]})
         self.assertEqual(edited.status_code, 200)
         after = self.trip()
         self.assertEqual(after["days"][0]["activities"][0]["id"], created.json()["id"])
         self.assertEqual(after["days"][0]["date"], "2027-02-11")
+
+    def test_day_delete_requires_confirmation_and_only_removes_target_activities(self):
+        first, second, *_ = self.trip()["days"]
+        for day in (first, second):
+            self.client.post(self.path + f'/days/{day["id"]}/activities', json={"title": day["date"]}).raise_for_status()
+        before = self.trip()
+        day_path = self.path + f'/days/{first["id"]}'
+        payload = {"expectedRevision": before["revision"]}
+        self.assertEqual(self.client.request("DELETE", day_path, json=payload).status_code, 422)
+        self.assertEqual(self.trip(), before)
+        self.assertEqual(self.client.request("DELETE", day_path, json={**payload, "confirm": True}).status_code, 204)
+        after = self.trip()
+        self.assertEqual(len(after["days"]), 3)
+        self.assertEqual(after["days"][0]["id"], second["id"])
+        self.assertEqual(after["days"][0]["activities"][0]["title"], second["date"])
+
+    def test_confirmed_activity_delete_from_undated_day(self):
+        response = self.client.post(self.path + "/days", json={"date": None, "expectedRevision": 0})
+        day = response.raise_for_status().json()["days"][-1]
+        activities = self.path + f'/days/{day["id"]}/activities'
+        first = self.client.post(activities, json={"title": "To remove"}).raise_for_status().json()
+        self.client.post(activities, json={"title": "Keep"}).raise_for_status()
+        target = activities + "/" + first["id"]
+        revision = self.trip()["revision"]
+        self.assertEqual(self.client.request("DELETE", target, json={"expectedRevision": revision}).status_code, 422)
+        self.assertEqual(self.client.request("DELETE", target, json={
+            "expectedRevision": revision, "confirm": True,
+        }).status_code, 204)
+        self.assertEqual([a["title"] for a in self.trip()["days"][-1]["activities"]], ["Keep"])

@@ -38,11 +38,12 @@ class ItineraryApiTests(TestCase):
         self.assertEqual(trip["title"], "Đà Lạt bốn ngày")
         self.assertEqual(trip["access"], "owner")
         self.assertEqual(
-            trip["days"],
+            [{k: day[k] for k in ("date", "activities")} for day in trip["days"]],
             [{"date": date, "activities": []} for date in [
                 "2027-02-26", "2027-02-27", "2027-02-28", "2027-03-01"
             ]],
         )
+        self.assertEqual(len({day["id"] for day in trip["days"]}), 4)
         self.assertEqual(self.client.get(f'/api/trips/{trip["id"]}').json(), trip)
         self.assertEqual(self.client.get("/api/trips").json(), [{
             key: trip[key] for key in ("id", "title", "startDate", "endDate")
@@ -66,7 +67,10 @@ class ItineraryApiTests(TestCase):
         self.assertEqual(self.create_trip(endDate="2028-02-26").status_code, 201)
         one_day = self.create_trip(startDate="9999-12-31", endDate="9999-12-31")
         self.assertEqual(one_day.status_code, 201)
-        self.assertEqual(one_day.json()["days"], [{"date": "9999-12-31", "activities": []}])
+        self.assertEqual(len(one_day.json()["days"]), 1)
+        day, = one_day.json()["days"]
+        self.assertEqual(day["date"], "9999-12-31")
+        self.assertEqual(day["activities"], [])
 
     def test_create_edit_and_reopen_persists_with_time_sort_and_day_isolation(self):
         trip_id = self.create_trip().json()["id"]

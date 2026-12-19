@@ -38,6 +38,18 @@ class ActivityDraft(RequestModel):
 Revision = Annotated[int, Field(strict=True, ge=0, le=9223372036854775807)]
 
 
+class RevisionCheck(RequestModel):
+    expected_revision: Revision = Field(alias="expectedRevision")
+
+
+class DayEdit(RevisionCheck):
+    date: IsoDate | None
+
+
+class ConfirmDelete(RevisionCheck):
+    confirm: Literal[True]
+
+
 class ActivityEdit(ActivityDraft):
     expected_revision: Revision = Field(alias="expectedRevision")
 
@@ -54,7 +66,8 @@ class TripSummary(BaseModel):
 
 
 class Day(BaseModel):
-    date: date
+    id: UUID
+    date: date | None
     activities: list[Activity]
 
 
