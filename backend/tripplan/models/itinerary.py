@@ -63,7 +63,7 @@ class Trip(TripSummary):
     days: list[Day]
 
 
-TripAccess = Literal["owner", "viewer"]
+TripAccess = Literal["owner", "editor", "viewer"]
 ImportMode = Literal["append", "replace"]
 
 

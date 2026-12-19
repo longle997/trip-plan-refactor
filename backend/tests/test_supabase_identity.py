@@ -16,7 +16,7 @@ class IdentityTests(TestCase):
             "test-only-provider-key-with-32-bytes", algorithm="HS256",
         )
         self.status = 200
-        self.user = {"id": str(self.user_id), "email_confirmed_at": "2026-12-19T10:40:00Z", "is_anonymous": False}
+        self.user = {"id": str(self.user_id), "email": "unit@example.test", "email_confirmed_at": "2026-12-19T10:40:00Z", "is_anonymous": False}
         self.checked_pairs = []
         self.active = True
         self.client = self.enterContext(httpx.Client(transport=httpx.MockTransport(self.upstream)))

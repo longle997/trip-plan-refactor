@@ -6,6 +6,8 @@ import httpx
 import jwt
 import psycopg
 
+from ..models.collaboration import Principal, normalize_email
+
 
 class AuthUnavailable(Exception):
     """The identity or session provider did not return a reliable answer."""
@@ -19,6 +21,10 @@ class SupabaseIdentity:
         self.client = client
 
     def user_id(self, token: str | None) -> UUID | None:
+        actor = self.principal(token)
+        return actor.id if actor is not None else None
+
+    def principal(self, token: str | None) -> Principal | None:
         if not token or len(token) > 8192 or not token.isascii() or any(c.isspace() for c in token):
             return None
         try:
@@ -38,6 +44,7 @@ class SupabaseIdentity:
             if not user.get("email_confirmed_at") or user.get("is_anonymous") is True:
                 return None
             user_id = UUID(user["id"])
+            email = normalize_email(user["email"])
             # Supabase's /user has already authenticated this exact bearer token.
             # Read its session identifier only after the provider accepts it.
             claims = jwt.decode(token, options={"verify_signature": False})
@@ -47,7 +54,7 @@ class SupabaseIdentity:
         except (jwt.InvalidTokenError, KeyError, TypeError, ValueError, AttributeError):
             return None
         try:
-            return user_id if self.active_session(session_id, user_id) else None
+            return Principal(user_id, email) if self.active_session(session_id, user_id) else None
         except psycopg.Error:
             raise AuthUnavailable from None
 

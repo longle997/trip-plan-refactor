@@ -1,5 +1,5 @@
 import { authHeaders } from "../../features/session/supabase.ts"
-import type { Activity, ActivityDraft, Trip, TripDraft, TripSummary } from './contracts'
+import type { Activity, ActivityDraft, EditorGrant, Trip, TripDraft, TripSummary } from './contracts'
 
 export class ApiError extends Error {
   readonly status: number
@@ -35,6 +35,14 @@ export const tripApi = {
   get(id: string, signal?: AbortSignal, viewKey?: string) {
     return request<Trip>('/trips/' + encodeURIComponent(id), {
       signal, headers: viewKey ? { 'X-Trip-View-Key': viewKey } : undefined,
+    })
+  },
+  listEditors(id: string, signal?: AbortSignal) {
+    return request<EditorGrant[]>('/trips/' + encodeURIComponent(id) + '/editors', { signal })
+  },
+  changeEditor(id: string, email: string, revoke: boolean) {
+    return request<EditorGrant[]>('/trips/' + encodeURIComponent(id) + '/editors', {
+      method: revoke ? 'DELETE' : 'POST', body: JSON.stringify({ email }),
     })
   },
   createShareLink(id: string) {

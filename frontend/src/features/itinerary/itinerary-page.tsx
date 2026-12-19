@@ -58,7 +58,7 @@ function TripHeading({ trip }: { trip: Trip }) {
       </div>
       <div className="min-w-0 pb-1 sm:pb-3">
         <h1 className="text-2xl leading-tight font-bold wrap-break-word sm:text-4xl">{trip.title}</h1>
-        {trip.access === 'viewer' && <p className="mt-2 w-fit rounded-md bg-card px-2.5 py-1 text-xs font-semibold">{t('readOnly')}</p>}
+        {trip.access !== 'owner' && <p className="mt-2 w-fit rounded-md bg-card px-2.5 py-1 text-xs font-semibold">{t(trip.access === 'viewer' ? 'readOnly' : 'editorAccess')}</p>}
         <p className="mt-2 text-xs font-semibold sm:text-sm">{formatDate(trip.startDate, locale)} · {formatDate(trip.endDate, locale)}</p>
       </div>
     </section>
@@ -77,7 +77,7 @@ function Workspace({ trip, save, onImported }: {
   const editorTrigger = useRef<HTMLButtonElement | null>(null)
   const displayDays = selected ? trip.days.filter(day => day.date === selected) : trip.days
   const addDate = selected ?? trip.days[0]?.date
-  const canEdit = trip.access === 'owner'
+  const canEdit = trip.access !== 'viewer'
 
   function openEditor(next: ActivityEditor, trigger: HTMLButtonElement) {
     editorTrigger.current = trigger

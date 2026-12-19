@@ -3,10 +3,12 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, Path, Request
 
+from ..models.collaboration import EditorChange, EditorGrant
 from ..models.itinerary import (
     AccessibleTrip, Activity, ActivityDraft, ActivityEdit, ItineraryImport, Trip, TripAccess, TripDraft, TripSummary,
 )
 from ..models.session import ShareLink
+from ..services.collaboration import CollaborationService
 from ..services.itinerary import ItineraryService
 from ..utils.calendar import IsoDate
 from .session import SignedIn, User
@@ -19,7 +21,12 @@ def service_for(request: Request) -> ItineraryService:
     return request.app.state.itinerary
 
 
+def collaboration_for(request: Request) -> CollaborationService:
+    return request.app.state.collaboration
+
+
 Service = Annotated[ItineraryService, Depends(service_for)]
+Collaborate = Annotated[CollaborationService, Depends(collaboration_for)]
 
 
 def describe_access(trip: Trip, access: TripAccess) -> AccessibleTrip:
@@ -32,46 +39,63 @@ def get_health() -> dict[str, str]:
 
 
 @router.get("/trips")
-def list_trips(service: Service, user: SignedIn) -> list[TripSummary]:
-    return service.list_trips(user)
+def list_trips(service: Service, collaboration: Collaborate, user: SignedIn) -> list[TripSummary]:
+    collaboration.activate(user)
+    return service.list_trips(user.id)
 
 
 @router.post("/trips", status_code=201)
 def create_trip(body: TripDraft, service: Service, user: SignedIn) -> AccessibleTrip:
-    return describe_access(service.create_trip(body, user), "owner")
+    return describe_access(service.create_trip(body, user.id), "owner")
 
 
 @router.get("/trips/{trip_id}")
 def get_trip(
-    trip_id: UUID, service: Service, user: User,
+    trip_id: UUID, service: Service, collaboration: Collaborate, user: User,
     view_key: Annotated[str | None, Header(alias="X-Trip-View-Key")] = None,
 ) -> AccessibleTrip:
-    if service.is_owner(trip_id, user):
-        return describe_access(service.get_trip(trip_id), "owner")
-    return describe_access(service.get_shared_trip(trip_id, view_key), "viewer")
+    collaboration.activate(user, trip_id)
+    role, trip = service.accessible(trip_id, user.id if user else None, view_key)
+    return describe_access(trip, role)
 
 
 @router.post("/trips/{trip_id}/days/{day}/activities", status_code=201)
 def create_activity(trip_id: UUID, day: TripDay, body: ActivityDraft, service: Service, user: SignedIn) -> Activity:
-    service.require_owner(trip_id, user)
-    return service.create_activity(trip_id, day, body)
+    service.require_editor(trip_id, user.id)
+    return service.create_activity(trip_id, day, body, user.id)
 
 
 @router.put("/trips/{trip_id}/days/{day}/activities/{activity_id}")
 def edit_activity(
     trip_id: UUID, day: TripDay, activity_id: UUID, body: ActivityEdit, service: Service, user: SignedIn
 ) -> Activity:
-    service.require_owner(trip_id, user)
-    return service.edit_activity(trip_id, day, activity_id, body)
+    service.require_editor(trip_id, user.id)
+    return service.edit_activity(trip_id, day, activity_id, body, user.id)
 
 
 @router.post("/trips/{trip_id}/share-link")
 def rotate_share_link(trip_id: UUID, service: Service, user: SignedIn) -> ShareLink:
-    service.require_owner(trip_id, user)
-    return ShareLink(key=service.rotate_share_key(trip_id))
+    return ShareLink(key=service.rotate_share_key(trip_id, user.id))
+
+
+@router.get("/trips/{trip_id}/editors")
+def list_editors(trip_id: UUID, collaboration: Collaborate, user: SignedIn) -> list[EditorGrant]:
+    return collaboration.list_grants(trip_id, user)
+
+
+@router.post("/trips/{trip_id}/editors")
+def grant_editor(trip_id: UUID, body: EditorChange, collaboration: Collaborate, user: SignedIn) -> list[EditorGrant]:
+    return collaboration.change(trip_id, user, body.email, revoke=False)
+
+
+@router.delete("/trips/{trip_id}/editors")
+def revoke_editor(trip_id: UUID, body: EditorChange, collaboration: Collaborate, user: SignedIn) -> list[EditorGrant]:
+    return collaboration.change(trip_id, user, body.email, revoke=True)
 
 
 @router.post("/trips/{trip_id}/itinerary-import")
 def import_itinerary(trip_id: UUID, body: ItineraryImport, service: Service, user: SignedIn) -> AccessibleTrip:
-    service.require_owner(trip_id, user)
-    return describe_access(service.import_activities(trip_id, body), "owner")
+    service.require_editor(trip_id, user.id)
+    service.import_activities(trip_id, body, user.id)
+    role, trip = service.accessible(trip_id, user.id, None)
+    return describe_access(trip, role)

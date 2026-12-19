@@ -22,6 +22,7 @@ class MigrationTests(TestCase):
         self.assertEqual(migrate(db, 2), (1, 2))
         self.assertEqual(migrate(db, 2), (1, 2))
         self.assertEqual(migrate(db, 3), (1, 2, 3))
+        self.assertEqual(migrate(db, 4), (1, 2, 3, 4))
         require_current(db)
         with db.connect() as conn:
             self.assertIsNone(conn.execute("SELECT owner_id FROM trips").fetchone()["owner_id"])
