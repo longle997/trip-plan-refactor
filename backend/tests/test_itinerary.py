@@ -1,0 +1,166 @@
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest import TestCase
+from uuid import uuid4
+
+from fastapi.testclient import TestClient
+
+from tripplan.main import create_app
+from tripplan.models.itinerary import ActivityDraft, TripDraft
+from tripplan.services.itinerary import ItineraryService, NotFound
+
+
+class ItineraryApiTests(TestCase):
+    def setUp(self):
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.database = Path(directory.name) / "tripplan.sqlite3"
+        self.client = self.enterContext(
+            TestClient(create_app(self.database), base_url="http://localhost", client=("127.0.0.1", 0))
+        )
+        response = self.client.post("/api/session")
+        self.assertEqual(response.status_code, 200, response.text)
+
+    def create_trip(self, **overrides):
+        body = {
+            "title": "Đà Lạt bốn ngày",
+            "startDate": "2027-02-26",
+            "endDate": "2027-03-01",
+            **overrides,
+        }
+        return self.client.post("/api/trips", json=body)
+
+    def test_health_and_initial_list(self):
+        self.assertEqual(self.client.get("/api/health").json(), {"status": "ok"})
+        self.assertEqual(self.client.get("/api/trips").json(), [])
+
+    def test_create_trip_includes_every_date_and_list_has_only_summary(self):
+        response = self.create_trip(title="  Đà Lạt bốn ngày  ")
+        self.assertEqual(response.status_code, 201, response.text)
+        trip = response.json()
+        self.assertEqual(trip["title"], "Đà Lạt bốn ngày")
+        self.assertEqual(trip["access"], "owner")
+        self.assertEqual(
+            trip["days"],
+            [{"date": date, "activities": []} for date in [
+                "2027-02-26", "2027-02-27", "2027-02-28", "2027-03-01"
+            ]],
+        )
+        self.assertEqual(self.client.get(f'/api/trips/{trip["id"]}').json(), trip)
+        self.assertEqual(self.client.get("/api/trips").json(), [{
+            key: trip[key] for key in ("id", "title", "startDate", "endDate")
+        }])
+
+    def test_range_end_inclusive_and_input_validation(self):
+        cases = [
+            {"title": " "},
+            {"title": "x" * 121},
+            {"startDate": "2027-02-30"},
+            {"startDate": "2027-02-26T00:00:00"},
+            {"startDate": 1800000000},
+            {"startDate": "2027-03-02"},
+            {"endDate": "2028-02-28"},
+            {"unexpected": True},
+        ]
+        for overrides in cases:
+            with self.subTest(overrides=overrides):
+                self.assertEqual(self.create_trip(**overrides).status_code, 422)
+        self.assertEqual(self.client.get("/api/trips").json(), [])
+        self.assertEqual(self.create_trip(endDate="2028-02-26").status_code, 201)
+        one_day = self.create_trip(startDate="9999-12-31", endDate="9999-12-31")
+        self.assertEqual(one_day.status_code, 201)
+        self.assertEqual(one_day.json()["days"], [{"date": "9999-12-31", "activities": []}])
+
+    def test_create_edit_and_reopen_persists_with_time_sort_and_day_isolation(self):
+        trip_id = self.create_trip().json()["id"]
+        api = f"/api/trips/{trip_id}"
+        day = f"{api}/days/2027-02-26/activities"
+        first = self.client.post(day, json={"title": "  Ăn tối  ", "time": "19:30"})
+        self.assertEqual(first.status_code, 201, first.text)
+        self.assertEqual(first.json(), {
+            "id": first.json()["id"], "title": "Ăn tối", "time": "19:30",
+            "location": "", "notes": "",
+        })
+        unscheduled = self.client.post(day, json={"title": "Đi bộ"})
+        self.assertEqual(unscheduled.status_code, 201, unscheduled.text)
+        coffee = self.client.post(day, json={"title": "Cà phê", "time": "08:10"})
+        self.assertEqual(coffee.status_code, 201, coffee.text)
+        edited = self.client.put(f'{day}/{first.json()["id"]}', json={
+            "title": "  Đi chợ  ", "time": "07:45", "location": "  Chợ Đà Lạt ",
+            "notes": " Gặp ở cửa chính ",
+        })
+        self.assertEqual(edited.status_code, 200, edited.text)
+        self.assertEqual(edited.json(), {
+            "id": first.json()["id"], "title": "Đi chợ", "time": "07:45",
+            "location": "Chợ Đà Lạt", "notes": "Gặp ở cửa chính",
+        })
+        with TestClient(create_app(self.database), base_url="http://localhost", client=("127.0.0.1", 0)) as reopened:
+            reopened.post("/api/session").raise_for_status()
+            days = reopened.get(api).json()["days"]
+            self.assertEqual(days[0]["activities"], [edited.json(), coffee.json(), unscheduled.json()])
+            self.assertTrue(all(not day["activities"] for day in days[1:]))
+
+    def test_unknown_resource_and_invalid_activity_do_not_write(self):
+        trip_id = self.create_trip().json()["id"]
+        api = f"/api/trips/{trip_id}"
+        day = f"{api}/days/2027-02-26/activities"
+        self.assertEqual(self.client.get(f"/api/trips/{uuid4()}").status_code, 404)
+        self.assertEqual(self.client.get("/api/trips/malformed-id").status_code, 422)
+        self.assertEqual(self.client.post(f"/api/trips/{uuid4()}/days/2027-02-26/activities", json={"title": "Test"}).status_code, 404)
+        self.assertEqual(self.client.post(f"{api}/days/2027-02-25/activities", json={"title": "Test"}).status_code, 404)
+        self.assertEqual(self.client.post(f"{api}/days/2027-02-30/activities", json={"title": "Test"}).status_code, 422)
+        self.assertEqual(self.client.post(f"{api}/days/2027-02-26T00:00:00/activities", json={"title": "Test"}).status_code, 422)
+        self.assertEqual(self.client.put(f"{day}/{uuid4()}", json={"title": "Test"}).status_code, 404)
+        for payload in (
+            {"title": " "}, {"title": "Test", "time": "24:00"},
+            {"title": "Test", "time": "7:05"}, {"title": "Test", "notes": "x" * 2001},
+            {"title": "Test", "location": None}, {"title": "Test", "time": "08:30:00"},
+        ):
+            with self.subTest(payload=payload):
+                self.assertEqual(self.client.post(day, json=payload).status_code, 422)
+        self.assertEqual(self.client.get(api).json()["days"][0]["activities"], [])
+
+    def test_activity_cannot_be_edited_on_a_different_day_or_trip(self):
+        trip_id = self.create_trip().json()["id"]
+        other = self.create_trip(title="Second").json()["id"]
+        body = {"title": "Dinner"}
+        day = f"/api/trips/{trip_id}/days/2027-02-26/activities"
+        activity = self.client.post(day, json=body).json()
+        for different_trip, date in ((trip_id, "2027-02-27"), (other, "2027-02-26")):
+            result = self.client.put(
+                f'/api/trips/{different_trip}/days/{date}/activities/{activity["id"]}', json=body
+            )
+            self.assertEqual(result.status_code, 404)
+        self.assertEqual(
+            self.client.get(f"/api/trips/{trip_id}").json()["days"][0]["activities"], [activity]
+        )
+
+    def test_remote_web_origin_cannot_use_local_api(self):
+        path = "/api/trips"
+        body = {"title": "Example", "startDate": "2027-02-26", "endDate": "2027-03-01"}
+        foreign = self.client.post(path, json=body, headers={"Origin": "https://foreign.example"})
+        rebinding = self.client.get(path, headers={"Host": "foreign.example"})
+        self.assertEqual(foreign.status_code, 403)
+        self.assertEqual(rebinding.status_code, 400)
+        local = self.client.post(path, json=body, headers={"Origin": "http://127.0.0.1:5173"})
+        self.assertEqual(local.status_code, 201, local.text)
+
+
+class ItineraryServiceTests(TestCase):
+    def test_unknown_trip_does_not_call_repository_write(self):
+        class MissingTrip:
+            def get_trip(self, trip_id):
+                return None
+
+            def add_activity(self, *args):
+                raise AssertionError("must not write to a missing trip")
+
+        service = ItineraryService(MissingTrip())
+        with self.assertRaises(NotFound):
+            service.create_activity(
+                uuid4(),
+                TripDraft.model_validate({
+                    "title": "Test", "startDate": "2027-02-26", "endDate": "2027-02-26",
+                }).start_date,
+                ActivityDraft(title="Café"),
+            )

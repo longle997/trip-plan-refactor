@@ -1,0 +1,7 @@
+fastapi<1,>=0.115.6
+pydantic<3,>=2.10
+uvicorn<1,>=0.34
+
+[test]
+httpx<1,>=0.28
+starlette<2,>=0.44

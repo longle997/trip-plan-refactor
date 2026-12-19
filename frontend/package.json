@@ -1,0 +1,34 @@
+{
+  "name": "tripplan-web",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "node --disable-warning=ExperimentalWarning --test tests/*.test.ts"
+  },
+  "dependencies": {
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "fflate": "0.8.4",
+    "lucide-react": "^1.94.0",
+    "radix-ui": "^1.9.1",
+    "react": "19.2.3",
+    "react-dom": "19.2.3",
+    "read-excel-file": "9.3.20",
+    "tailwind-merge": "^3.7.3",
+    "tw-animate-css": "^1.5.0",
+    "write-excel-file": "4.1.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "4.3.5",
+    "@types/node": "^24",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "tailwindcss": "4.3.5",
+    "typescript": "^5.9",
+    "vite": "7.3.1"
+  }
+}

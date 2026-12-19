@@ -1,0 +1,91 @@
+from datetime import date
+from typing import Annotated, Literal, Self
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+
+from ..utils.calendar import IsoDate
+
+TripTitle = Annotated[str, StringConstraints(min_length=1, max_length=120)]
+ActivityTitle = Annotated[str, StringConstraints(min_length=1, max_length=160)]
+TimeText = Annotated[str, StringConstraints(pattern=r"^$|^([01][0-9]|2[0-3]):[0-5][0-9]$")]
+
+
+class RequestModel(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+
+class TripDraft(RequestModel):
+    title: TripTitle
+    start_date: IsoDate = Field(alias="startDate")
+    end_date: IsoDate = Field(alias="endDate")
+
+    @model_validator(mode="after")
+    def validate_range(self) -> Self:
+        length = (self.end_date - self.start_date).days + 1
+        if not 1 <= length <= 366:
+            raise ValueError("A trip must span 1 to 366 calendar days.")
+        return self
+
+
+class ActivityDraft(RequestModel):
+    title: ActivityTitle
+    time: TimeText = ""
+    location: Annotated[str, StringConstraints(max_length=200)] = ""
+    notes: Annotated[str, StringConstraints(max_length=2000)] = ""
+
+
+class Activity(ActivityDraft):
+    id: UUID
+
+
+class TripSummary(BaseModel):
+    id: UUID
+    title: str
+    start_date: date = Field(serialization_alias="startDate")
+    end_date: date = Field(serialization_alias="endDate")
+
+
+class Day(BaseModel):
+    date: date
+    activities: list[Activity]
+
+
+class Trip(TripSummary):
+    days: list[Day]
+
+
+TripAccess = Literal["owner", "viewer"]
+ImportMode = Literal["append", "replace"]
+
+
+class AccessibleTrip(Trip):
+    access: TripAccess
+
+
+class ImportDay(RequestModel):
+    date: IsoDate
+    activities: list[ActivityDraft] = Field(min_length=1, max_length=1000)
+    expected_activity_ids: list[UUID] | None = Field(default=None, alias="expectedActivityIds")
+
+
+class ItineraryImport(RequestModel):
+    mode: ImportMode
+    days: list[ImportDay] = Field(min_length=1, max_length=366)
+
+    @model_validator(mode="after")
+    def validate_days(self) -> Self:
+        if len({day.date for day in self.days}) != len(self.days):
+            raise ValueError("Import dates must be unique.")
+        if sum(len(day.activities) for day in self.days) > 1000:
+            raise ValueError("An import may include up to 1000 activities.")
+        for day in self.days:
+            expected = day.expected_activity_ids
+            if self.mode == "append" and "expected_activity_ids" in day.model_fields_set:
+                raise ValueError("Omit expectedActivityIds in Append mode.")
+            if self.mode == "replace":
+                if expected is None:
+                    raise ValueError("Replace requires expectedActivityIds for every imported date.")
+                if len(set(expected)) != len(expected):
+                    raise ValueError("expectedActivityIds cannot contain duplicates.")
+        return self

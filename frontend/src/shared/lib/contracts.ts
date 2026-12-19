@@ -1,0 +1,33 @@
+export interface TripSummary {
+  id: string
+  title: string
+  startDate: string
+  endDate: string
+}
+
+export interface TripDraft {
+  title: string
+  startDate: string
+  endDate: string
+}
+
+export interface ActivityDraft {
+  title: string
+  time: string
+  location: string
+  notes: string
+}
+
+export interface Activity extends ActivityDraft {
+  id: string
+}
+
+export interface TripDay {
+  date: string
+  activities: Activity[]
+}
+
+export interface Trip extends TripSummary {
+  access: 'owner' | 'viewer'
+  days: TripDay[]
+}
