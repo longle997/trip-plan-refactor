@@ -1,5 +1,5 @@
 import { authHeaders } from "../../features/session/supabase.ts"
-import type { Activity, ActivityDraft, EditorGrant, Trip, TripDraft, TripSummary } from './contracts'
+import type { Activity, ActivityDraft, EditorGrant, Trip, TripDraft, TripPreferences, TripSummary } from './contracts'
 
 export class ApiError extends Error {
   readonly status: number
@@ -54,6 +54,11 @@ export const tripApi = {
     return request<{ key: string }>('/trips/' + encodeURIComponent(id) + '/share-link', { method: 'POST' })
   },
   create(draft: TripDraft) { return request<Trip>('/trips', { method: 'POST', body: JSON.stringify(draft) }) },
+  saveSettings(tripId: string, preferences: TripPreferences) {
+    return request<Trip>('/trips/' + encodeURIComponent(tripId) + '/settings', {
+      method: 'PUT', body: JSON.stringify(preferences),
+    })
+  },
   saveDay(tripId: string, date: string | null, expectedRevision: number, dayId?: string) {
     return request<Trip>(dayPath(tripId, dayId), {
       method: dayId ? 'PUT' : 'POST', body: JSON.stringify({ date, expectedRevision }),

@@ -79,3 +79,19 @@ class DaySettingsTests(TestCase):
             "expectedRevision": revision, "confirm": True,
         }).status_code, 204)
         self.assertEqual([a["title"] for a in self.trip()["days"][-1]["activities"]], ["Keep"])
+
+    def test_trip_preferences_are_persisted_and_stale_settings_cannot_overwrite_them(self):
+        before = self.trip()
+        self.assertEqual(before.get("itineraryMode"), "grouped")
+        endpoint = self.path + "/settings"
+        self.assertEqual(self.client.put(endpoint, json={
+            "title": " Revised itinerary ", "itineraryMode": "chronological", "expectedRevision": before["revision"],
+        }).status_code, 200)
+        updated = self.trip()
+        self.assertEqual(updated["title"], "Revised itinerary")
+        self.assertEqual(updated["itineraryMode"], "chronological")
+        self.assertEqual(updated["days"], before["days"])
+        self.assertEqual(self.client.put(endpoint, json={
+            "title": "Stale title", "itineraryMode": "grouped", "expectedRevision": before["revision"],
+        }).status_code, 409)
+        self.assertEqual(self.trip(), updated)

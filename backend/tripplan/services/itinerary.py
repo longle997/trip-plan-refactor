@@ -1,7 +1,7 @@
 from datetime import date
 from uuid import UUID, uuid4
 
-from ..models.itinerary import Activity, ActivityDraft, ActivityEdit, DayEdit, ItineraryImport, Trip, TripAccess, TripDraft, TripSummary
+from ..models.itinerary import Activity, ActivityDraft, ActivityEdit, DayEdit, ItineraryImport, ItineraryPreferences, Trip, TripAccess, TripDraft, TripSummary
 from ..repositories.collaboration import AccessDenied, EditorRole
 from ..repositories.itinerary import ItineraryRepository, MissingDay, Snapshot
 from ..utils.tokens import new_token, token_digest
@@ -44,8 +44,11 @@ class ItineraryService:
         return self._from_snapshot(snapshot)
 
     def _from_snapshot(self, snapshot: Snapshot) -> Trip:
-        summary, revision, days = snapshot
-        return Trip(**summary.model_dump(), revision=revision, days=days)
+        summary, revision, days, mode = snapshot
+        return Trip(**summary.model_dump(), revision=revision, itinerary_mode=mode, days=days)
+
+    def update_preferences(self, trip_id: UUID, actor: UUID, draft: ItineraryPreferences) -> None:
+        self.repository.update_preferences(trip_id, actor, draft)
 
     def change_day(self, trip_id: UUID, actor: UUID, draft: DayEdit, day_id: UUID | None = None) -> None:
         self.repository.change_day(trip_id, actor, draft.expected_revision, draft.date, day_id)

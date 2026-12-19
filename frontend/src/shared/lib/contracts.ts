@@ -28,7 +28,16 @@ export interface TripDay {
   activities: Activity[]
 }
 
+export type ItineraryMode = 'grouped' | 'chronological'
+
+export interface TripPreferences {
+  title: string
+  itineraryMode: ItineraryMode
+  expectedRevision: number
+}
+
 export interface Trip extends TripSummary {
+  itineraryMode: ItineraryMode
   revision: number
   access: 'owner' | 'editor' | 'viewer'
   days: TripDay[]

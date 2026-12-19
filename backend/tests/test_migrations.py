@@ -23,8 +23,10 @@ class MigrationTests(TestCase):
         self.assertEqual(migrate(db, 2), (1, 2))
         self.assertEqual(migrate(db, 3), (1, 2, 3))
         self.assertEqual(migrate(db, 4), (1, 2, 3, 4))
-        self.assertEqual(migrate(db, 5), (1, 2, 3, 4, 5))
+        self.assertEqual(migrate(db, 6), (1, 2, 3, 4, 5, 6))
         require_current(db)
+        with db.connect() as conn:
+            self.assertEqual(conn.execute("SELECT itinerary_mode FROM trips").fetchone()["itinerary_mode"], "grouped")
         with db.connect() as conn:
             self.assertIsNone(conn.execute("SELECT owner_id FROM trips").fetchone()["owner_id"])
         self.assertEqual(migrate(db, 2), (1, 2))

@@ -2,7 +2,7 @@ import { useCallback, useRef, useState } from 'react'
 import { ArrowLeft, CalendarDays, Clock3, Plus, Settings2, Sunrise } from 'lucide-react'
 import cover from '@/shared/assets/dalat-cover.png'
 import { tripApi } from '@/shared/lib/api'
-import type { ActivityDraft, Trip } from '@/shared/lib/contracts'
+import type { ActivityDraft, Trip, TripPreferences } from '@/shared/lib/contracts'
 import { formatDate } from '@/shared/lib/dates'
 import { useLanguage } from '@/shared/lib/i18n'
 import { useResource } from '@/shared/lib/use-resource'
@@ -15,6 +15,7 @@ import { ActivityDialog, type ActivityEditor } from './activity-dialog'
 import { DayPlan, type PlanOrder } from './day-plans'
 import { DayNavigation } from './day-navigation'
 import { DaySettingsDialog, type DayEditor } from './day-settings-dialog'
+import { TripSettingsDialog } from './trip-settings-dialog'
 import { SessionButton } from '@/features/session/session-button'
 import { useSession } from '@/features/session/session-provider'
 import { ShareTripDialog } from '@/features/sharing/share-trip-dialog'
@@ -41,6 +42,11 @@ function TripNavigation({ trip }: { trip: Trip }) {
 
 function TripHeading({ trip }: { trip: Trip }) {
   const { t, locale } = useLanguage()
+  const datedDays = trip.days.flatMap(day => day.date ? [day.date] : []).sort()
+  const first = datedDays.at(0)
+  const last = datedDays.at(-1)
+  const range = first && last ? (first === last ? formatDate(first, locale)
+    : formatDate(first, locale) + ' · ' + formatDate(last, locale)) : t('noDate')
   return <div className="relative">
     <header className="flex items-center justify-between gap-2 border-b border-border bg-card px-4 py-2 lg:absolute lg:top-4 lg:right-7 lg:z-10 lg:border-0 lg:bg-transparent lg:p-0">
       <span className="lg:hidden"><Brand /></span>
@@ -60,23 +66,26 @@ function TripHeading({ trip }: { trip: Trip }) {
       <div className="min-w-0 pb-1 sm:pb-3">
         <h1 className="text-2xl leading-tight font-bold wrap-break-word sm:text-4xl">{trip.title}</h1>
         {trip.access !== 'owner' && <p className="mt-2 w-fit rounded-md bg-card px-2.5 py-1 text-xs font-semibold">{t(trip.access === 'viewer' ? 'readOnly' : 'editorAccess')}</p>}
-        <p className="mt-2 text-xs font-semibold sm:text-sm">{formatDate(trip.startDate, locale)} · {formatDate(trip.endDate, locale)}</p>
+        <p className="mt-2 text-xs font-semibold sm:text-sm">{range}</p>
       </div>
     </section>
   </div>
 }
 
-function Workspace({ trip, save, saveDay, deleteDay, deleteActivity, onImported }: {
+function Workspace({ trip, save, saveDay, deleteDay, deleteActivity, saveSettings, onImported }: {
   trip: Trip
   save: (editor: ActivityEditor, draft: ActivityDraft) => Promise<void>
   saveDay: (editor: DayEditor, date: string | null) => Promise<Trip>
   deleteDay: (editor: DayEditor) => Promise<void>
   deleteActivity: (editor: ActivityEditor) => Promise<void>
+  saveSettings: (preferences: TripPreferences) => Promise<void>
   onImported: (trip: Trip) => void
 }) {
   const { t } = useLanguage()
   const [selected, setSelected] = useState<string | null>(trip.days[0]?.id ?? null)
-  const [order, setOrder] = useState<PlanOrder>('grouped')
+  const [orderOverride, setOrder] = useState<PlanOrder>()
+  const order = orderOverride ?? trip.itineraryMode
+  const [preferences, setPreferences] = useState<TripPreferences>()
   const [editor, setEditor] = useState<ActivityEditor>()
   const [dayEditor, setDayEditor] = useState<DayEditor>()
   const addDayTrigger = useRef<HTMLButtonElement>(null)
@@ -101,6 +110,12 @@ function Workspace({ trip, save, saveDay, deleteDay, deleteActivity, onImported 
     const trigger = editorTrigger.current
     setDayEditor(undefined)
     requestAnimationFrame(() => (trigger?.isConnected ? trigger : addDayTrigger.current)?.focus())
+  }
+
+  function closePreferences() {
+    const trigger = editorTrigger.current
+    setPreferences(undefined)
+    requestAnimationFrame(() => trigger?.focus())
   }
 
   function openDayEditor(day: DayEditor['day'], trigger: HTMLButtonElement) {
@@ -138,6 +153,10 @@ function Workspace({ trip, save, saveDay, deleteDay, deleteActivity, onImported 
             {canEdit && <div className="flex flex-wrap gap-2">
               <Button ref={addDayTrigger} variant="outline" className="min-h-11" disabled={trip.days.length >= 366}
                 onClick={event => openDayEditor(undefined, event.currentTarget)}><Plus aria-hidden="true" />{t('addDay')}</Button>
+              <Button variant="outline" className="min-h-11" onClick={event => {
+                editorTrigger.current = event.currentTarget
+                setPreferences({ title: trip.title, itineraryMode: trip.itineraryMode, expectedRevision: trip.revision })
+              }}><Settings2 aria-hidden="true" />{t('tripSettings')}</Button>
               {currentDay && <Button variant="outline" className="min-h-11"
                 onClick={event => openDayEditor(currentDay, event.currentTarget)}><Settings2 aria-hidden="true" />{t('daySettings')}</Button>}
             </div>}
@@ -151,6 +170,8 @@ function Workspace({ trip, save, saveDay, deleteDay, deleteActivity, onImported 
     </div>
     {canEdit && editor && <ActivityDialog editor={editor} close={closeEditor} onSave={draft => save(editor, draft)}
       onDelete={editor.activity ? () => deleteActivity(editor) : undefined} />}
+    {canEdit && preferences && <TripSettingsDialog initial={preferences} close={closePreferences}
+      save={async value => { await saveSettings(value); setOrder(undefined) }} />}
     {canEdit && dayEditor && <DaySettingsDialog editor={dayEditor} close={closeDayEditor}
       canDelete={Boolean(dayEditor.day) && trip.days.length > 1}
       save={async date => {
@@ -236,9 +257,13 @@ function ItineraryResource({ id, viewKey, signedIn, sessionLoading }: {
     }), revision)
   }
 
+  async function saveSettings(preferences: TripPreferences) {
+    accept(await tripApi.saveSettings(id, preferences))
+  }
+
   const ready = state.status === 'ready' && (state.data.access === 'viewer' || signedIn)
   if (ready) return <Workspace trip={state.data} save={save} saveDay={saveDay}
-    deleteDay={deleteDay} deleteActivity={deleteActivity} onImported={accept} />
+    deleteDay={deleteDay} deleteActivity={deleteActivity} saveSettings={saveSettings} onImported={accept} />
   return <main className="mx-auto grid max-w-3xl gap-6 px-4 py-6">
     <header className="flex flex-wrap items-center justify-between gap-2"><Brand /><LanguagePicker /><SessionButton /></header>
     {state.status === 'loading' || sessionLoading ? <Loading />

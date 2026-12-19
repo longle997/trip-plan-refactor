@@ -4,7 +4,7 @@ from importlib.resources import files
 
 from .repositories.database import PostgresDatabase, database_url
 
-VERSIONS = (1, 2, 3, 4, 5)
+VERSIONS = (1, 2, 3, 4, 5, 6)
 MIGRATION_LOCK = 45821027
 
 

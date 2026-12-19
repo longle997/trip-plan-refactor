@@ -42,6 +42,14 @@ class RevisionCheck(RequestModel):
     expected_revision: Revision = Field(alias="expectedRevision")
 
 
+ItineraryMode = Literal["grouped", "chronological"]
+
+
+class ItineraryPreferences(RevisionCheck):
+    title: TripTitle
+    itinerary_mode: ItineraryMode = Field(alias="itineraryMode")
+
+
 class DayEdit(RevisionCheck):
     date: IsoDate | None
 
@@ -72,6 +80,7 @@ class Day(BaseModel):
 
 
 class Trip(TripSummary):
+    itinerary_mode: ItineraryMode = Field(serialization_alias="itineraryMode")
     revision: Revision
     days: list[Day]
 

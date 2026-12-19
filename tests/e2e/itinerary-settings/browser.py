@@ -19,12 +19,14 @@ PROFILES = (
         "add_activity": "Add activity", "activity": "Activity title", "edit": "Edit activity",
         "save_activity": "Save activity", "delete_activity": "Delete activity", "date_missing": "No date set",
         "delete_day": "Delete day", "delete": "Confirm deletion", "cancel": "Cancel", "all": "All days",
+        "settings_trip": "Trip settings", "save_trip": "Save settings", "clock": "By clock time",
     }),
     ("mobile-vi", 390, 844, "vi-VN", {
         "add": "Thêm ngày", "settings": "Cài đặt ngày", "date": "Ngày", "save": "Lưu ngày",
         "add_activity": "Thêm hoạt động", "activity": "Tên hoạt động", "edit": "Sửa hoạt động",
         "save_activity": "Lưu hoạt động", "delete_activity": "Xóa hoạt động", "date_missing": "Chưa đặt ngày",
         "delete_day": "Xóa ngày", "delete": "Xác nhận xóa", "cancel": "Hủy", "all": "Tất cả ngày",
+        "settings_trip": "Cài đặt chuyến đi", "save_trip": "Lưu cài đặt", "clock": "Theo giờ",
     }),
 )
 
@@ -108,6 +110,17 @@ def test_profile(browser, name, width, height, locale, labels):
         assert [item["id"] for item in api.get(endpoint).json()["days"]] == [item["id"] for item in trip["days"]]
         expect(page.get_by_text("Tuyền Lâm", exact=True)).to_be_visible()
 
+        button("settings_trip").click()
+        dialog.locator("#itinerary-trip-name").fill("Đà Lạt · phiên bản mới")
+        dialog.locator("#itinerary-default-mode").select_option("chronological")
+        page.screenshot(path=EVIDENCE / f"{name}-trip-settings.png", animations="disabled")
+        button("save_trip").click()
+        expect(page.get_by_role("heading", name="Đà Lạt · phiên bản mới")).to_be_visible()
+        expect(button("clock")).to_have_attribute("aria-pressed", "true")
+        page.reload()
+        expect(page.get_by_role("heading", name="Đà Lạt · phiên bản mới")).to_be_visible()
+        expect(button("clock")).to_have_attribute("aria-pressed", "true")
+
         share = api.post(endpoint + "/share-link").json()["key"]
         viewer = browser.new_context(viewport={"width": width, "height": height}, locale=locale)
         with_view = viewer.new_page()
@@ -117,7 +130,7 @@ def test_profile(browser, name, width, height, locale, labels):
         expect(with_view.get_by_role("button", name=labels["edit"], exact=True)).to_have_count(0)
         viewer.close()
         assert not errors, errors
-        print(f"PASS {name}: four-day overflow, add undated, edit date, reload, cancel/confirm deletion and viewer controls")
+        print(f"PASS {name}: four-day overflow, add undated, edit date, reload, cancel/confirm deletion saved trip defaults and viewer controls")
     finally:
         owner.close()
 

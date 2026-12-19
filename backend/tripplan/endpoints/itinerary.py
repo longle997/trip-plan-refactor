@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, Header, Request, Response
 
 from ..models.collaboration import EditorChange, EditorGrant
 from ..models.itinerary import (
-    AccessibleTrip, Activity, ActivityDraft, ActivityEdit, ConfirmDelete, DayEdit, ItineraryImport, Trip, TripAccess, TripDraft, TripSummary,
+    AccessibleTrip, Activity, ActivityDraft, ActivityEdit, ConfirmDelete, DayEdit, ItineraryImport, ItineraryPreferences, Trip, TripAccess, TripDraft, TripSummary,
 )
 from ..models.session import ShareLink
 from ..services.collaboration import CollaborationService
@@ -56,6 +56,13 @@ def get_trip(
 ) -> AccessibleTrip:
     collaboration.activate(user, trip_id)
     role, trip = service.accessible(trip_id, user.id if user else None, view_key)
+    return describe_access(trip, role)
+
+
+@router.put("/trips/{trip_id}/settings")
+def update_settings(trip_id: UUID, body: ItineraryPreferences, service: Service, user: SignedIn) -> AccessibleTrip:
+    service.update_preferences(trip_id, user.id, body)
+    role, trip = service.accessible(trip_id, user.id, None)
     return describe_access(trip, role)
 
 

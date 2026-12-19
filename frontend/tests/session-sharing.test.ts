@@ -83,3 +83,15 @@ test('day edits and confirmed deletions send stable IDs, not calendar dates', as
     ['/api/trips/trip/days/day-b/activities/activity-a', 'DELETE', { expectedRevision: 5, confirm: true }],
   ])
 })
+
+test('trip settings save the title and default schedule with the revision being edited', async t => {
+  const calls: [string, RequestInit | undefined][] = []
+  t.mock.method(globalThis, 'fetch', async (url: string, options?: RequestInit) => {
+    calls.push([url, options])
+    return Response.json({ title: 'Revised tour', itineraryMode: 'chronological' })
+  })
+  await tripApi.saveSettings('trip', { title: 'Revised tour', itineraryMode: 'chronological', expectedRevision: 7 })
+  assert.deepEqual(calls.map(([url, options]) => [url, options?.method, JSON.parse(String(options?.body))]), [
+    ['/api/trips/trip/settings', 'PUT', { title: 'Revised tour', itineraryMode: 'chronological', expectedRevision: 7 }],
+  ])
+})

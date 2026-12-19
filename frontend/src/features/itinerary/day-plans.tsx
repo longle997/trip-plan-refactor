@@ -1,5 +1,5 @@
 import { Clock3, MapPin, Pencil, Settings2, Sunrise } from 'lucide-react'
-import type { Activity, TripDay } from '@/shared/lib/contracts'
+import type { Activity, ItineraryMode, TripDay } from '@/shared/lib/contracts'
 import { formatDate } from '@/shared/lib/dates'
 import { useLanguage } from '@/shared/lib/i18n'
 import { Button } from '@/shared/ui/button'
@@ -8,7 +8,7 @@ import { itineraryMapLink } from './itinerary-map'
 
 type EditActivity = (activity: Activity, trigger: HTMLButtonElement) => void
 
-export type PlanOrder = 'grouped' | 'chronological'
+export type PlanOrder = ItineraryMode
 
 function ActivityRow({ activity, edit }: { activity: Activity; edit?: EditActivity }) {
   const { t } = useLanguage()

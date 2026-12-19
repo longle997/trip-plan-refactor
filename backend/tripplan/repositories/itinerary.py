@@ -7,7 +7,7 @@ from uuid import UUID, uuid4
 from psycopg import Connection
 from psycopg.rows import DictRow
 
-from ..models.itinerary import Activity, Day, ImportMode, TripAccess, TripSummary
+from ..models.itinerary import Activity, Day, ImportMode, ItineraryMode, ItineraryPreferences, TripAccess, TripSummary
 from ..utils.calendar import inclusive_dates
 from .collaboration import AccessDenied, EditorRole, lock_for, role_for
 from .database import PostgresDatabase
@@ -26,7 +26,7 @@ class InvalidDay(Exception):
 
 
 DayKey = date | UUID
-Snapshot = tuple[TripSummary, int, list[Day]]
+Snapshot = tuple[TripSummary, int, list[Day], ItineraryMode]
 
 
 class ItineraryRepository(Protocol):
@@ -38,6 +38,7 @@ class ItineraryRepository(Protocol):
     def read_itinerary(self, trip_id: UUID) -> Snapshot | None: ...
     def add_activity(self, trip_id: UUID, day: DayKey, activity: Activity, actor: UUID) -> None: ...
     def update_activity(self, trip_id: UUID, day: DayKey, activity: Activity, expected_revision: int, actor: UUID) -> bool: ...
+    def update_preferences(self, trip_id: UUID, actor: UUID, draft: ItineraryPreferences) -> None: ...
     def change_day(self, trip_id: UUID, actor: UUID, revision: int, value: date | None, day_id: UUID | None) -> None: ...
     def delete_day(self, trip_id: UUID, actor: UUID, day_id: UUID, revision: int) -> None: ...
     def delete_activity(self, trip_id: UUID, day: DayKey, activity_id: UUID, revision: int, actor: UUID) -> bool: ...
@@ -110,7 +111,7 @@ class PostgresItineraryRepository:
     @staticmethod
     def _snapshot(conn: Connection[DictRow], trip_id: UUID) -> Snapshot | None:
         trip = conn.execute(
-            "SELECT id, title, start_date, end_date, revision FROM trips WHERE id = %s", (trip_id,),
+            "SELECT id, title, start_date, end_date, revision, itinerary_mode FROM trips WHERE id = %s", (trip_id,),
         ).fetchone()
         if trip is None:
             return None
@@ -127,7 +128,7 @@ class PostgresItineraryRepository:
         for row in rows:
             day_id = row.pop("day_id")
             days[day_id].activities.append(Activity.model_validate(row))
-        return TripSummary.model_validate(trip), trip["revision"], list(days.values())
+        return TripSummary.model_validate(trip), trip["revision"], list(days.values()), trip["itinerary_mode"]
 
     @staticmethod
     def _resolve_day(conn: Connection[DictRow], trip_id: UUID, day: DayKey) -> UUID:
@@ -157,6 +158,14 @@ class PostgresItineraryRepository:
         current, _ = lock_for(conn, trip_id, actor)
         if current != revision:
             raise RevisionConflict("The itinerary changed. Reload it before editing again.")
+
+    def update_preferences(self, trip_id: UUID, actor: UUID, draft: ItineraryPreferences) -> None:
+        with self.db.connect() as conn:
+            self._lock_revision(conn, trip_id, actor, draft.expected_revision)
+            conn.execute(
+                "UPDATE trips SET title = %s, itinerary_mode = %s, revision = revision + 1 WHERE id = %s",
+                (draft.title, draft.itinerary_mode, trip_id),
+            )
 
     def change_day(
         self, trip_id: UUID, actor: UUID, revision: int, value: date | None, day_id: UUID | None,

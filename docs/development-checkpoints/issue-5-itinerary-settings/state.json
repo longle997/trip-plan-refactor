@@ -1,7 +1,7 @@
 {
   "issue": 5,
   "base": "0c9a5909b34a96395807a22b17af9bdccea22e97",
-  "stage": "day_controls_browser_verified",
-  "verification": "21 frontend tests and production build passed; both Chromium profiles passed with a four-day trip, FastAPI, PostgreSQL, and synthetic identities. Real Auth regression remains pending for this issue.",
-  "next": "Persist trip title and default schedule mode; support independent day parts and custom columns; verify desktop/mobile flows with the real disposable Auth provider. Keep issue open and do not merge or deploy."
+  "stage": "trip_preferences_browser_verified",
+  "verification": "38 backend passed, 1 skipped (Supabase restart fixture); 22 frontend passed; production build and both four-day Chromium profiles passed with synthetic identities.",
+  "next": "Implement independent day-part assignment and custom columns, then verify both remaining flows and real disposable Supabase integration. Keep issue open; no merge/deploy."
 }
