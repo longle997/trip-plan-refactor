@@ -129,16 +129,16 @@ function Workspace({ trip, save, onImported }: {
 }
 
 export function ItineraryPage({ id, viewKey }: { id: string; viewKey?: string }) {
-  const { state: session } = useSession()
+  const { state: session, userId } = useSession()
   const signedIn = session.status === 'ready' && session.data.signedIn
   // Changing session retires cached detail, drafts, and outstanding reads from the previous generation.
-  return <ItineraryResource key={signedIn ? 'signed-in' : 'public'} id={id} viewKey={viewKey}
-    signedIn={signedIn} showLocalDemo={session.status === 'ready' && !signedIn}
+  return <ItineraryResource key={signedIn ? userId ?? 'signed-in' : 'public'} id={id} viewKey={viewKey}
+    signedIn={signedIn}
     sessionLoading={session.status === 'loading'} />
 }
 
-function ItineraryResource({ id, viewKey, signedIn, showLocalDemo, sessionLoading }: {
-  id: string; viewKey?: string; signedIn: boolean; showLocalDemo: boolean; sessionLoading: boolean
+function ItineraryResource({ id, viewKey, signedIn, sessionLoading }: {
+  id: string; viewKey?: string; signedIn: boolean; sessionLoading: boolean
 }) {
   const { t } = useLanguage()
   const load = useCallback((signal: AbortSignal) => tripApi.get(id, signal, viewKey), [id, viewKey])
@@ -167,7 +167,6 @@ function ItineraryResource({ id, viewKey, signedIn, showLocalDemo, sessionLoadin
   if (ready) return <Workspace trip={state.data} save={save} onImported={data => setState({ status: 'ready', data })} />
   return <main className="mx-auto grid max-w-3xl gap-6 px-4 py-6">
     <header className="flex flex-wrap items-center justify-between gap-2"><Brand /><LanguagePicker /><SessionButton /></header>
-    {showLocalDemo && <p className="text-sm text-muted-foreground">{t('localDemo')}</p>}
     {state.status === 'loading' || sessionLoading ? <Loading />
       : <ErrorState message={state.status === 'error' && !state.missing ? 'requestError' : 'notFound'}
           retry={state.status === 'error' && !state.missing ? retry : undefined} />}

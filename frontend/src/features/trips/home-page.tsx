@@ -60,7 +60,7 @@ function TripList() {
 
 export function HomePage() {
   const { t } = useLanguage()
-  const { state } = useSession()
+  const { state, userId } = useSession()
   const signedIn = state.status === 'ready' && state.data.signedIn
   return <>
     <header className="border-b border-border/70 bg-card">
@@ -87,13 +87,12 @@ export function HomePage() {
               {t('seeTrips')} <ArrowUpRight aria-hidden="true" className="size-4" />
             </a>
           </div> : state.status === 'ready' ? <div className="grid gap-1 text-sm text-muted-foreground">
-            <p className="font-semibold text-foreground">{t('localDemo')}</p>
             <p>{t('signInToPlan')}</p>
           </div> : state.status === 'loading' ? <Loading /> : <ErrorState message="requestError" />}
         </div>
         <HomePreview />
       </section>
-      {signedIn && <TripList />}
+      {signedIn && <TripList key={userId} />}
     </main>
   </>
 }

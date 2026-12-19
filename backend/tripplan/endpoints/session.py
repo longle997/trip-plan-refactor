@@ -1,51 +1,31 @@
 from typing import Annotated
+from uuid import UUID
 
-from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from ..models.session import SessionStatus
-from ..services.session import LocalSessionService, SESSION_SECONDS
 
 router = APIRouter(prefix="/api")
-COOKIE_NAME = "tripplan_session"
-CookieToken = Annotated[str | None, Cookie(alias=COOKIE_NAME)]
+bearer = HTTPBearer(auto_error=False)
 
 
-def session_service_for(request: Request) -> LocalSessionService:
-    return request.app.state.local_session
+def current_user(request: Request, credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)]) -> UUID | None:
+    return request.app.state.identity.user_id(credentials.credentials if credentials else None)
 
 
-SessionService = Annotated[LocalSessionService, Depends(session_service_for)]
+User = Annotated[UUID | None, Depends(current_user)]
 
 
-def is_signed_in(service: SessionService, token: CookieToken = None) -> bool:
-    return service.signed_in(token)
+def require_user(user: User) -> UUID:
+    if user is None:
+        raise HTTPException(status_code=401, detail="Sign in with a verified account.")
+    return user
 
 
-def require_owner(owner: Annotated[bool, Depends(is_signed_in)]) -> None:
-    if not owner:
-        raise HTTPException(status_code=401, detail="Sign in to the local demo first.")
+SignedIn = Annotated[UUID, Depends(require_user)]
 
 
 @router.get("/session")
-def get_session(service: SessionService, token: CookieToken = None) -> SessionStatus:
-    return SessionStatus(signed_in=service.signed_in(token))
-
-
-@router.post("/session")
-def create_session(
-    response: Response, service: SessionService, token: CookieToken = None
-) -> SessionStatus:
-    response.set_cookie(
-        COOKIE_NAME, service.sign_in(token), max_age=SESSION_SECONDS,
-        path="/api", httponly=True, samesite="strict",
-    )
-    return SessionStatus(signed_in=True)
-
-
-@router.delete("/session")
-def delete_session(
-    response: Response, service: SessionService, token: CookieToken = None
-) -> SessionStatus:
-    service.sign_out(token)
-    response.delete_cookie(COOKIE_NAME, path="/api", httponly=True, samesite="strict")
-    return SessionStatus(signed_in=False)
+def get_session(user: User) -> SessionStatus:
+    return SessionStatus(signed_in=user is not None)

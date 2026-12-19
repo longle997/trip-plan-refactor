@@ -5,6 +5,7 @@ from fastapi.testclient import TestClient
 
 from tripplan.main import create_app
 from pg_fixture import create_schema
+from identity_fixture import FixtureIdentity, OWNER_HEADER
 from tripplan.models.itinerary import ActivityDraft, TripDraft
 from tripplan.services.itinerary import ItineraryService, NotFound
 
@@ -13,10 +14,9 @@ class ItineraryApiTests(TestCase):
     def setUp(self):
         self.database = create_schema(self)
         self.client = self.enterContext(
-            TestClient(create_app(self.database), base_url="http://localhost", client=("127.0.0.1", 0))
+            TestClient(create_app(self.database, identity=FixtureIdentity()), base_url="http://localhost", client=("127.0.0.1", 0))
         )
-        response = self.client.post("/api/session")
-        self.assertEqual(response.status_code, 200, response.text)
+        self.client.headers.update(OWNER_HEADER)
 
     def create_trip(self, **overrides):
         body = {
@@ -92,8 +92,8 @@ class ItineraryApiTests(TestCase):
             "id": first.json()["id"], "title": "Đi chợ", "time": "07:45",
             "location": "Chợ Đà Lạt", "notes": "Gặp ở cửa chính",
         })
-        with TestClient(create_app(self.database), base_url="http://localhost", client=("127.0.0.1", 0)) as reopened:
-            reopened.post("/api/session").raise_for_status()
+        with TestClient(create_app(self.database, identity=FixtureIdentity()), base_url="http://localhost", client=("127.0.0.1", 0)) as reopened:
+            reopened.headers.update(OWNER_HEADER)
             days = reopened.get(api).json()["days"]
             self.assertEqual(days[0]["activities"], [edited.json(), coffee.json(), unscheduled.json()])
             self.assertTrue(all(not day["activities"] for day in days[1:]))

@@ -1,3 +1,4 @@
+import { authHeaders } from "../../features/session/supabase.ts"
 import type { Activity, ActivityDraft, Trip, TripDraft, TripSummary } from './contracts'
 
 export class ApiError extends Error {
@@ -12,6 +13,7 @@ export class ApiError extends Error {
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const headers = new Headers(options?.headers)
   headers.set('Accept', 'application/json')
+  await authHeaders(headers)
   if (options?.body) headers.set('Content-Type', 'application/json')
   const response = await fetch('/api' + path, {
     cache: 'no-store',
@@ -48,13 +50,6 @@ export const tripApi = {
 }
 
 
-async function requestSession(options?: RequestInit) {
-  const state = await request<{ signedIn: boolean } | boolean>('/session', options)
-  return typeof state === 'boolean' ? { signedIn: state } : state
-}
-
 export const sessionApi = {
-  get(signal?: AbortSignal) { return requestSession({ signal }) },
-  signIn() { return requestSession({ method: 'POST' }) },
-  signOut() { return requestSession({ method: 'DELETE' }) },
+  get(signal?: AbortSignal) { return request<{ signedIn: boolean }>('/session', { signal }) },
 }

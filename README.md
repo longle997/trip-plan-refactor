@@ -2,23 +2,23 @@
 
 A from-scratch implementation of TripPlan. Keeps the original app as the
 visual and behavior reference, not as source code. The current milestones cover the **local trip lifecycle** (list, create with
-dates, add/edit activities, reopen) plus credential-free local sessions,
-read-only share links, and itinerary Excel import. This is not full feature
-parity or production identity. Keep the demo servers on loopback.
+dates, add/edit activities, reopen), verified Supabase accounts, read-only share
+links, and itinerary Excel import. This is not full feature parity or a deployment.
+Keep the local app on loopback and use synthetic data.
 
 - `frontend/`: React + TypeScript + Vite, Tailwind and shadcn/ui.
   Screens and translations are owned by features; global styles only set up
   Tailwind and shared theme tokens.
 - `backend/`: FastAPI with endpoints, services, repositories, models and
   utilities. This milestone uses PostgreSQL with explicit versioned migrations.
-- `tests/e2e/`: Playwright journeys for 1280 × 720 desktop and 390 × 844
-  Touch Chromium, exercising the actual frontend and backend.
+- `frontend/scripts/auth-qa/`: real Auth email journeys in Chromium on desktop
+  (1280 × 720) and emulated mobile (390 × 844).
 - `docs/superpowers/plans/`: accepted direction, API contract, and milestone
   checklist. `docs/development-checkpoints/`: verification state.
 
 ## Run locally
 
-Create a dedicated local PostgreSQL database and install Python dependencies using the [backend README](backend/README.md), then in two terminals:
+Set up disposable PostgreSQL and Supabase Auth using the [backend README](backend/README.md), then open two terminals:
 
 ```sh
 # In backend/, with backend .venv activated:
@@ -27,16 +27,16 @@ python -m uvicorn tripplan.main:create_app --factory --host 127.0.0.1 --port 800
 ```
 
 ```sh
-# In frontend/, using Node 24:
+# In frontend/, using Node 24 and the same disposable Supabase service:
+export VITE_SUPABASE_URL="<disposable Supabase project URL>"
+export VITE_SUPABASE_PUBLISHABLE_KEY="<publishable key only>"
 npm ci
 npm run dev -- --host 127.0.0.1
 ```
 
-Open http://127.0.0.1:5173 after both processes start. Select **Sign in** to start
-a local demo session. No password is needed. Use only synthetic data.
+Open http://127.0.0.1:5173. Use **Sign in** to create a disposable account and verify its email, or sign in to a verified test account.
 
-- **Sign out** revokes the local session. It is not Supabase sign-in or account
-  management.
+- **Sign out** revokes the current Supabase session. Other sessions are not signed out.
 - **Share trip** creates a read-only URL for a separate browser on the same
   machine. Rotating it invalidates the previous link. This is not public
   production sharing.
@@ -49,8 +49,4 @@ a local demo session. No password is needed. Use only synthetic data.
 
 - In `backend/`: set `TRIPPLAN_TEST_DATABASE_URL` to a disposable local database and run `python -m unittest discover -s tests -v`.
 - In `frontend/`: `npm test && npm run build`.
-- Install Playwright with `cd tests/e2e && npm ci && npx playwright install chromium`.
-  From the repository root, run `PYTHON="$PWD/backend/.venv/bin/python" bash tests/e2e/run-local.sh`.
-  This starts both services on separate loopback ports, uses and removes a
-  unique test schema in `TRIPPLAN_TEST_DATABASE_URL`, and writes screenshots and checks under `test-results/`.
-  If using an existing Chromium, set `PLAYWRIGHT_CHROMIUM_EXECUTABLE`.
+- See the [Auth integration setup](backend/README.md#disposable-browser-verification) for the real mail and browser run. The previous `tests/e2e/` runner was written for credential-free demo sign-in and is not an Auth verification runner.

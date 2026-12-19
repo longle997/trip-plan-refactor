@@ -12,17 +12,15 @@ test('the read-only URL is fresh, scoped to the current origin and encodes its k
   assert.equal(parseReadOnlyKey('?key='), undefined)
 })
 
-test('real session endpoints use same-origin cookies and never submit a password or a JSON payload', async t => {
+test('session status is read-only and never submits a password or JSON payload', async t => {
   const calls: [string, RequestInit | undefined][] = []
   t.mock.method(globalThis, 'fetch', async (input: string, options?: RequestInit) => {
     calls.push([input, options])
     return Response.json({ signedIn: options?.method !== 'DELETE' })
   })
   assert.deepEqual(await sessionApi.get(), { signedIn: true })
-  assert.deepEqual(await sessionApi.signIn(), { signedIn: true })
-  assert.deepEqual(await sessionApi.signOut(), { signedIn: false })
   assert.deepEqual(calls.map(([url, options]) => [url, options?.method ?? 'GET']), [
-    ['/api/session', 'GET'], ['/api/session', 'POST'], ['/api/session', 'DELETE']
+    ['/api/session', 'GET']
   ])
   for (const [, options] of calls) {
     assert.equal(options?.credentials, 'same-origin')

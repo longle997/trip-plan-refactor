@@ -49,9 +49,13 @@ def running_api(dsn):
 
 class ServiceRestartTests(TestCase):
     def test_four_days_and_edit_survive_process_restart(self):
+        access = environ.get("TRIPPLAN_AUTH_TEST_ACCESS_TOKEN")
+        if not access:
+            self.skipTest("Requires a disposable verified Supabase account")
+        bearer = {"Authorization": f"Bearer {access}"}
         dsn = create_schema(self)
         with running_api(dsn) as (first_pid, client):
-            client.post("/api/session").raise_for_status()
+            client.headers.update(bearer)
             trip = client.post("/api/trips", json={
                 "title": "Synthetic four-day restart", "startDate": "2027-02-12", "endDate": "2027-02-15",
             }).raise_for_status().json()
@@ -70,10 +74,9 @@ class ServiceRestartTests(TestCase):
                 "notes": "Arrive early", "expectedRevision": downloaded["revision"],
             }).raise_for_status()
             expected = client.get(path).raise_for_status().json()
-            cookies = dict(client.cookies)
         with running_api(dsn) as (second_pid, client):
             self.assertNotEqual(first_pid, second_pid)
-            client.cookies.update(cookies)
+            client.headers.update(bearer)
             self.assertEqual(client.get("/api/session").raise_for_status().json(), {"signedIn": True})
             actual = client.get(path).raise_for_status().json()
             self.assertEqual(actual, expected)

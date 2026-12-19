@@ -8,12 +8,13 @@ from fastapi.testclient import TestClient
 
 from tripplan.main import create_app
 from pg_fixture import create_schema
+from identity_fixture import FixtureIdentity, OWNER_HEADER
 
 
 class SessionShareImportTests(TestCase):
     def setUp(self):
         self.db = create_schema(self)
-        self.app = create_app(self.db)
+        self.app = create_app(self.db, identity=FixtureIdentity())
         self.owner = self.browser()
         self.viewer = self.browser()
 
@@ -21,7 +22,8 @@ class SessionShareImportTests(TestCase):
         return self.enterContext(TestClient(self.app, base_url="http://localhost", client=("127.0.0.1", 0)))
 
     def sign_in(self):
-        response = self.owner.post("/api/session")
+        self.owner.headers.update(OWNER_HEADER)
+        response = self.owner.get("/api/session")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json(), {"signedIn": True})
         return response
@@ -33,52 +35,31 @@ class SessionShareImportTests(TestCase):
         self.assertEqual(response.status_code, 201)
         return "/api/trips/" + response.json()["id"]
 
-    def test_local_demo_session_is_opaque_cookie_and_sign_out_revokes_replay(self):
+    def test_private_responses_are_not_cached_and_demo_login_is_gone(self):
         self.assertEqual(self.owner.get("/api/session").json(), {"signedIn": False})
         self.assertEqual(self.owner.get("/api/trips").status_code, 401)
-        self.assertEqual(self.owner.post("/api/trips", json={
-            "title": "Test", "startDate": "2027-01-01", "endDate": "2027-01-02",
-        }).status_code, 401)
-        response = self.sign_in()
-        set_cookie = response.headers["Set-Cookie"]
-        self.assertIn("HttpOnly", set_cookie)
-        self.assertIn("SameSite=strict", set_cookie)
-        self.assertIn("Path=/api", set_cookie)
-        self.assertIn("no-store", response.headers["Cache-Control"])
-        cookie_header = set_cookie.split(";")[0]
-        token = cookie_header.split("=", 1)[1]
-        self.assertGreaterEqual(len(token), 40)
-        self.assertNotIn(token, response.text)
-        with psycopg.connect(self.db) as database:
-            data = repr(database.execute("SELECT digest FROM local_sessions").fetchall())
-        self.assertNotIn(token, data)
-        self.assertIn(sha256(token.encode()).hexdigest(), data)
-        self.assertEqual(self.owner.get("/api/session").json(), {"signedIn": True})
-        signed_out = self.owner.delete("/api/session")
-        self.assertEqual(signed_out.json(), {"signedIn": False})
-        self.assertIn("Max-Age=0", signed_out.headers["Set-Cookie"])
-        replay = {"Cookie": cookie_header}
-        self.assertEqual(self.viewer.get("/api/session", headers=replay).json(), {"signedIn": False})
-        self.assertEqual(self.viewer.get("/api/trips", headers=replay).status_code, 401)
-        self.assertEqual(self.owner.delete("/api/session").json(), {"signedIn": False})
+        self.assertEqual(self.owner.post("/api/session").status_code, 405)
+        signed_in = self.sign_in()
+        self.assertIn("no-store", signed_in.headers["Cache-Control"])
+        self.assertNotIn("Set-Cookie", signed_in.headers)
+        self.assertNotIn("test-only-owner", signed_in.text)
 
-    def test_foreign_origin_cannot_create_or_destroy_session(self):
-        foreign = {"Origin": "https://remote.example"}
-        self.assertEqual(self.owner.post("/api/session", headers=foreign).status_code, 403)
+    def test_foreign_origin_cannot_create_trip(self):
         self.sign_in()
-        self.assertEqual(self.owner.delete("/api/session", headers=foreign).status_code, 403)
-        self.assertEqual(self.owner.get("/api/session").json(), {"signedIn": True})
+        self.assertEqual(self.owner.post("/api/trips", headers={"Origin": "https://remote.example"}, json={
+            "title": "Test", "startDate": "2027-01-01", "endDate": "2027-01-02",
+        }).status_code, 403)
+        self.assertEqual(self.owner.get("/api/trips").json(), [])
 
     def test_configured_frontend_origin_is_the_only_allowed_browser_origin(self):
         with patch.dict("os.environ", {"TRIPPLAN_FRONTEND_ORIGIN": "http://localhost:20123"}):
-            app = create_app(self.db)
-        with TestClient(app, base_url="http://localhost", client=("127.0.0.1", 0)) as local:
+            app = create_app(self.db, identity=FixtureIdentity())
+        with TestClient(app, base_url="http://localhost", client=("127.0.0.1", 0), headers=OWNER_HEADER) as local:
+            body = {"title": "Test", "startDate": "2027-01-01", "endDate": "2027-01-02"}
             for origin in ("null", "", "http://localhost:20124", "http://127.0.0.1:20123"):
                 with self.subTest(origin=origin):
-                    self.assertEqual(local.post("/api/session", headers={"Origin": origin}).status_code, 403)
-            local.post("/api/session", headers={"Origin": "http://localhost:20123"}).raise_for_status()
-            self.assertEqual(local.get("/api/session").json(), {"signedIn": True})
-            local.delete("/api/session").raise_for_status()
+                    self.assertEqual(local.post("/api/trips", headers={"Origin": origin}, json=body).status_code, 403)
+            local.post("/api/trips", headers={"Origin": "http://localhost:20123"}, json=body).raise_for_status()
 
     def test_remote_peer_is_denied_even_with_a_loopback_host_header(self):
         with TestClient(
@@ -151,8 +132,8 @@ class SessionShareImportTests(TestCase):
         self.assertEqual(output.status_code, 200)
         states = [["Thay mới"], ["Lunch"], ["Keep"], []]
         self.assertEqual([[a["title"] for a in d["activities"]] for d in output.json()["days"]], states)
-        with TestClient(create_app(self.db), base_url="http://localhost", client=("127.0.0.1", 0)) as reopened:
-            reopened.post("/api/session").raise_for_status()
+        with TestClient(create_app(self.db, identity=FixtureIdentity()), base_url="http://localhost", client=("127.0.0.1", 0)) as reopened:
+            reopened.headers.update(OWNER_HEADER)
             days = reopened.get(trip).json()["days"]
             self.assertEqual([[a["title"] for a in d["activities"]] for d in days], states)
 
@@ -217,7 +198,7 @@ class SessionShareImportTests(TestCase):
              "expectedActivityIds": [second]},
         ]}
         other_context = self.browser()
-        other_context.post("/api/session").raise_for_status()
+        other_context.headers.update(OWNER_HEADER)
         added = other_context.post(
             trip + "/days/2027-01-02/activities", json={"title": "Added after preview"}
         ).raise_for_status().json()

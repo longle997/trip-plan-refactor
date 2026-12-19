@@ -43,3 +43,5 @@ Approve revision 1 for implementation on `issue-3/supabase-auth` in the refactor
 ## Execution journal
 
 Discovery: #2 merged. Verified main's tree matches the tested PostgreSQL tree. Confirmed the original app has password sign-in, sign-up, verification resend and recovery. No application code or tests changed during discovery. Awaiting revision 1 approval before edits.
+
+Revision 1 approved in ChatGPT at 17:38 Vietnam time. Implemented in the designated branch; the approval contract above is unchanged. See [the verification report](results.md) for the executed tests, disposable environment, and remaining rollout limits.

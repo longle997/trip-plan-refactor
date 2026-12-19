@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { ApiError } from './api'
 
 export type LoadState<T> = { status: 'loading' } | { status: 'ready'; data: T } | { status: 'error'; missing: boolean }
@@ -17,5 +17,6 @@ export function useResource<T>(load: (signal: AbortSignal) => Promise<T>) {
     )
     return () => controller.abort()
   }, [load, revision])
-  return { state, setState, retry: () => setRevision(value => value + 1) }
+  const retry = useCallback(() => setRevision(value => value + 1), [])
+  return { state, setState, retry }
 }
