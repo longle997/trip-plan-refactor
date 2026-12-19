@@ -23,7 +23,8 @@ export interface Activity extends ActivityDraft {
 }
 
 export interface TripDay {
-  date: string
+  id: string
+  date: string | null
   activities: Activity[]
 }
 

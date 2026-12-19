@@ -1,7 +1,7 @@
 {
   "issue": 5,
   "base": "0c9a5909b34a96395807a22b17af9bdccea22e97",
-  "stage": "stable_day_backend_verified",
-  "verification": "Disposable PostgreSQL 17.12: 37 tests passed, 1 skipped (real Supabase restart fixture not configured), 0 failed. Browser verification not yet run.",
-  "next": "Use stable day UUIDs and nullable dates in the UI and date-keyed Excel preflight. Add title and grouping persistence, schedule views, maps and custom columns. Keep issue open; don't merge or deploy."
+  "stage": "day_controls_browser_verified",
+  "verification": "21 frontend tests and production build passed; both Chromium profiles passed with a four-day trip, FastAPI, PostgreSQL, and synthetic identities. Real Auth regression remains pending for this issue.",
+  "next": "Persist trip title and default schedule mode; support independent day parts and custom columns; verify desktop/mobile flows with the real disposable Auth provider. Keep issue open and do not merge or deploy."
 }

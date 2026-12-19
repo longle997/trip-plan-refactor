@@ -7,15 +7,15 @@ import { formatNavigationDate } from './navigation-date'
 
 type DayNavigationProps = {
   days: TripDay[]
-  selectedDate: string | null
-  onSelect: (date: string | null) => void
+  selectedDayId: string | null
+  onSelect: (dayId: string | null) => void
 }
 
-export function DayNavigation({ days, selectedDate, onSelect }: DayNavigationProps) {
+export function DayNavigation({ days, selectedDayId, onSelect }: DayNavigationProps) {
   const { t, locale } = useLanguage()
   const strip = useRef<HTMLDivElement>(null)
   const dateDescription = useId()
-  const current = days.findIndex(day => day.date === selectedDate)
+  const current = days.findIndex(day => day.id === selectedDayId)
   const all = current < 0
 
   useEffect(() => {
@@ -34,9 +34,9 @@ export function DayNavigation({ days, selectedDate, onSelect }: DayNavigationPro
     const resize = new ResizeObserver(reveal)
     resize.observe(row)
     return () => resize.disconnect()
-  }, [selectedDate])
+  }, [selectedDayId])
 
-  const dateLabel = (day: TripDay) => formatNavigationDate(day.date, locale)
+  const dateLabel = (day: TripDay) => day.date ? formatNavigationDate(day.date, locale) : t('noDate')
   const dayLabel = (index: number) => t('day') + ' ' + (index + 1)
 
   return <>
@@ -45,10 +45,10 @@ export function DayNavigation({ days, selectedDate, onSelect }: DayNavigationPro
         className="h-11 shrink-0 border-border-subtle px-2.5 text-xs font-semibold"
         onClick={() => onSelect(null)}>{t('allDays')}</Button>
       <div ref={strip} data-day-strip className="flex h-[52px] min-w-0 gap-1 overflow-x-auto overflow-y-hidden rounded-xl bg-muted p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        {days.map((day, index) => <Button key={day.date} type="button" aria-label={dayLabel(index)} aria-describedby={dateDescription + '-' + index}
-          variant={selectedDate === day.date ? 'default' : 'ghost'} aria-pressed={selectedDate === day.date}
+        {days.map((day, index) => <Button key={day.id} type="button" aria-label={dayLabel(index)} aria-describedby={dateDescription + '-' + index}
+          variant={selectedDayId === day.id ? 'default' : 'ghost'} aria-pressed={selectedDayId === day.id}
           className="h-11 min-w-[5.5rem] shrink-0 flex-col gap-0 px-2.5 font-semibold"
-          onClick={() => onSelect(day.date)}>
+          onClick={() => onSelect(day.id)}>
           <span>{dayLabel(index)}</span>
           <span id={dateDescription + '-' + index} className="text-[11px] leading-tight font-normal tabular-nums">{dateLabel(day)}</span>
         </Button>)}
@@ -57,7 +57,7 @@ export function DayNavigation({ days, selectedDate, onSelect }: DayNavigationPro
     <div role="group" aria-label={t('itineraryDays')} className="hidden h-14 w-[348px] max-w-full shrink-0 items-center gap-1.5 rounded-xl border border-border-subtle bg-muted p-1 lg:flex">
       <Button type="button" variant="secondary" size="icon" aria-label={t('previousDay')}
         className="size-11 shrink-0" disabled={current <= 0}
-        onClick={() => onSelect(days[current - 1].date)}>
+        onClick={() => onSelect(days[current - 1].id)}>
         <ChevronLeft aria-hidden="true" />
       </Button>
       <span className="flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 text-xs font-bold" aria-live="polite">
@@ -65,12 +65,12 @@ export function DayNavigation({ days, selectedDate, onSelect }: DayNavigationPro
       </span>
       <Button type="button" variant="secondary" size="icon" aria-label={t('nextDay')}
         className="size-11 shrink-0" disabled={all || current >= days.length - 1}
-        onClick={() => onSelect(days[current + 1].date)}>
+        onClick={() => onSelect(days[current + 1].id)}>
         <ChevronRight aria-hidden="true" />
       </Button>
       <div className="ml-1 border-l border-border-subtle pl-2.5">
         <Button type="button" variant="outline" className="h-11 border-border-subtle px-2.5 text-xs font-semibold"
-          disabled={!days.length} onClick={() => onSelect(all ? days[0].date : null)}>
+          disabled={!days.length} onClick={() => onSelect(all ? days[0].id : null)}>
           <CalendarDays aria-hidden="true" />{all ? t('firstDay') : t('allDays')}
         </Button>
       </div>

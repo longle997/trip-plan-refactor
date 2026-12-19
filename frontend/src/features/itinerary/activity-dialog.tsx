@@ -12,24 +12,41 @@ import { Textarea } from '@/shared/ui/textarea'
 import { validateActivity } from './activity-form'
 
 export interface ActivityEditor {
-  date: string
+  dayId: string
+  date: string | null
   activity?: Activity
   revision?: number
 }
 
-export function ActivityDialog({ editor, close, onSave }: {
+export function ActivityDialog({ editor, close, onSave, onDelete }: {
   editor: ActivityEditor
   close: () => void
   onSave: (draft: ActivityDraft) => Promise<void>
+  onDelete?: () => Promise<void>
 }) {
   const { t, locale } = useLanguage()
   const [error, setError] = useState<MessageKey>()
   const [pending, setPending] = useState(false)
   const values = editor.activity
+  const [confirming, setConfirming] = useState(false)
+  const stale = error === 'staleActivity'
+
+  async function remove() {
+    if (!onDelete || pending || stale) return
+    setPending(true)
+    setError(undefined)
+    try {
+      await onDelete()
+      close()
+    } catch (error) {
+      setError(error instanceof ApiError && error.status === 409 ? 'staleActivity' : 'saveError')
+      setPending(false)
+    }
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (pending || error === "staleActivity") return
+    if (pending || stale || confirming) return
     const fields = new FormData(event.currentTarget)
     const result = validateActivity({
       title: String(fields.get('title') ?? ''),
@@ -56,7 +73,7 @@ export function ActivityDialog({ editor, close, onSave }: {
       onPointerDownOutside={event => { if (pending) event.preventDefault() }}>
       <DialogHeader>
         <DialogTitle>{t(values ? 'editActivity' : 'addActivity')}</DialogTitle>
-        <DialogDescription>{t('dateToSchedule')}: {formatDate(editor.date, locale)}</DialogDescription>
+        <DialogDescription>{t('dateToSchedule')}: {editor.date ? formatDate(editor.date, locale) : t('noDate')}</DialogDescription>
       </DialogHeader>
       <form className="grid gap-4" onSubmit={submit}>
         <div className="grid gap-2">
@@ -76,9 +93,12 @@ export function ActivityDialog({ editor, close, onSave }: {
           <Textarea id="activity-notes" name="notes" maxLength={2000} defaultValue={values?.notes} disabled={pending} />
         </div>
         {error && <p role="alert" className="text-sm text-destructive">{t(error)}</p>}
+        {confirming && <p role="status" className="text-sm text-destructive">{t('deleteActivityWarning')}</p>}
         <DialogFooter>
+          {onDelete && <Button type="button" variant={confirming ? 'destructive' : 'outline'} disabled={pending || stale}
+            onClick={() => confirming ? void remove() : setConfirming(true)}>{t(confirming ? 'confirmDelete' : 'deleteActivity')}</Button>}
           <DialogClose asChild><Button type="button" variant="outline" disabled={pending}>{t('cancel')}</Button></DialogClose>
-          <Button type="submit" disabled={pending || error === "staleActivity"}>{t(pending ? 'saving' : 'saveActivity')}</Button>
+          <Button type="submit" disabled={pending || stale || confirming}>{t(pending ? 'saving' : 'saveActivity')}</Button>
         </DialogFooter>
       </form>
     </DialogContent>

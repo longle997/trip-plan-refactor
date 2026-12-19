@@ -23,11 +23,16 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
     headers,
   })
   if (!response.ok) throw new ApiError(response.status)
+  if (response.status === 204) return undefined as T
   return (await response.json()) as T
 }
 
-function activityPath(tripId: string, date: string) {
-  return '/trips/' + encodeURIComponent(tripId) + '/days/' + encodeURIComponent(date) + '/activities'
+function dayPath(tripId: string, dayId?: string) {
+  return '/trips/' + encodeURIComponent(tripId) + '/days' + (dayId ? '/' + encodeURIComponent(dayId) : '')
+}
+
+function activityPath(tripId: string, dayId: string) {
+  return dayPath(tripId, dayId) + '/activities'
 }
 
 export const tripApi = {
@@ -49,8 +54,28 @@ export const tripApi = {
     return request<{ key: string }>('/trips/' + encodeURIComponent(id) + '/share-link', { method: 'POST' })
   },
   create(draft: TripDraft) { return request<Trip>('/trips', { method: 'POST', body: JSON.stringify(draft) }) },
-  saveActivity(tripId: string, date: string, draft: ActivityDraft, edit?: { id: string; expectedRevision: number }) {
-    return request<Activity>(activityPath(tripId, date) + (edit ? '/' + encodeURIComponent(edit.id) : ''), {
+  saveDay(tripId: string, date: string | null, expectedRevision: number, dayId?: string) {
+    return request<Trip>(dayPath(tripId, dayId), {
+      method: dayId ? 'PUT' : 'POST', body: JSON.stringify({ date, expectedRevision }),
+    })
+  },
+  deleteDay(tripId: string, dayId: string, expectedRevision: number) {
+    return request<void>(dayPath(tripId, dayId), {
+      method: 'DELETE', body: JSON.stringify({ expectedRevision, confirm: true }),
+    })
+  },
+  deleteActivity(tripId: string, dayId: string, activityId: string, expectedRevision: number) {
+    return request<void>(activityPath(tripId, dayId) + '/' + encodeURIComponent(activityId), {
+      method: 'DELETE', body: JSON.stringify({ expectedRevision, confirm: true }),
+    })
+  },
+  importItinerary(tripId: string, payload: unknown) {
+    return request<Trip>('/trips/' + encodeURIComponent(tripId) + '/itinerary-import', {
+      method: 'POST', body: JSON.stringify(payload),
+    })
+  },
+  saveActivity(tripId: string, dayId: string, draft: ActivityDraft, edit?: { id: string; expectedRevision: number }) {
+    return request<Activity>(activityPath(tripId, dayId) + (edit ? '/' + encodeURIComponent(edit.id) : ''), {
       method: edit ? 'PUT' : 'POST',
       body: JSON.stringify(edit ? { ...draft, expectedRevision: edit.expectedRevision } : draft),
     })
