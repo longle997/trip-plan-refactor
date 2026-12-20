@@ -5,6 +5,7 @@ from fastapi.testclient import TestClient
 import psycopg
 
 from pg_fixture import create_schema
+from tripplan.models.collaboration import Principal
 from tripplan.main import create_app
 
 TRIP = {"title": "Four-day trip", "startDate": "2027-02-26", "endDate": "2027-03-01"}
@@ -16,6 +17,10 @@ class Identities:
 
     def user_id(self, token):
         return self.users.get(token)
+
+    def principal(self, token):
+        identity = self.user_id(token)
+        return Principal(identity, f"{token}@example.test") if identity else None
 
 
 class OwnerAccessTests(TestCase):

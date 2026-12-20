@@ -48,3 +48,20 @@ test('read-only key goes only to trip detail, never in URLs, list, or share-link
   assert.equal(calls[3][1]?.method, 'POST')
   assert.equal(calls[0][1]?.referrerPolicy, 'no-referrer')
 })
+
+test('editor controls send private membership requests, not viewer links', async t => {
+  const calls: [string, RequestInit | undefined][] = []
+  t.mock.method(globalThis, 'fetch', async (input: string, options?: RequestInit) => {
+    calls.push([input, options])
+    return Response.json([])
+  })
+  await tripApi.listEditors('my trip')
+  await tripApi.changeEditor('my trip', 'test@example.test', false)
+  await tripApi.changeEditor('my trip', 'test@example.test', true)
+  assert.deepEqual(calls.map(([url, options]) => [url, options?.method ?? 'GET', options?.body]), [
+    ['/api/trips/my%20trip/editors', 'GET', undefined],
+    ['/api/trips/my%20trip/editors', 'POST', '{"email":"test@example.test"}'],
+    ['/api/trips/my%20trip/editors', 'DELETE', '{"email":"test@example.test"}'],
+  ])
+  assert.ok(calls.every(([, options]) => new Headers(options?.headers).get('X-Trip-View-Key') === null))
+})

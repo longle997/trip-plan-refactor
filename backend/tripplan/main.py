@@ -1,7 +1,6 @@
 from contextlib import asynccontextmanager
 from os import environ
 from typing import Protocol
-from uuid import UUID
 
 import httpx
 
@@ -13,14 +12,17 @@ from .endpoints.itinerary import router as itinerary_router
 from .endpoints.session import router as session_router
 from .endpoints.local_access import LocalApiAccess, validate_frontend_origin
 from .migrate import require_current
+from .models.collaboration import Principal
+from .repositories.collaboration import AccessDenied, CollaborationRepository
 from .repositories.database import PostgresDatabase, database_url
 from .repositories.itinerary import PostgresItineraryRepository, RevisionConflict
+from .services.collaboration import CollaborationService, InvalidEditor
 from .services.itinerary import InvalidImport, ItineraryService, NotFound
 from .services.supabase_identity import AuthUnavailable, configured_identity
 
 
 class Identity(Protocol):
-    def user_id(self, token: str | None) -> UUID | None: ...
+    def principal(self, token: str | None) -> Principal | None: ...
 
 
 def create_app(dsn: str | None = None, *, identity: Identity | None = None) -> FastAPI:
@@ -31,6 +33,7 @@ def create_app(dsn: str | None = None, *, identity: Identity | None = None) -> F
     async def lifespan(app: FastAPI):
         require_current(db)
         app.state.itinerary = ItineraryService(repository)
+        app.state.collaboration = CollaborationService(CollaborationRepository(db))
         with httpx.Client(timeout=5, follow_redirects=False, trust_env=False) as client:
             app.state.identity = identity if identity is not None else configured_identity(client)
             yield
@@ -46,10 +49,15 @@ def create_app(dsn: str | None = None, *, identity: Identity | None = None) -> F
     async def handle_auth_unavailable(_request: Request, _error: AuthUnavailable) -> JSONResponse:
         return JSONResponse({"detail": "Authentication is temporarily unavailable."}, status_code=503)
 
+    @app.exception_handler(AccessDenied)
+    async def handle_private_not_found(_request: Request, _error: AccessDenied) -> JSONResponse:
+        return JSONResponse({"detail": "Trip not found."}, status_code=404)
+
     @app.exception_handler(NotFound)
     async def handle_not_found(_request: Request, error: NotFound) -> JSONResponse:
         return JSONResponse({"detail": str(error)}, status_code=404)
 
+    @app.exception_handler(InvalidEditor)
     @app.exception_handler(InvalidImport)
     async def handle_invalid_import(_request: Request, error: InvalidImport) -> JSONResponse:
         return JSONResponse({"detail": str(error)}, status_code=422)

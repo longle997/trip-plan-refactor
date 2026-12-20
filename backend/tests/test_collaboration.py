@@ -1,0 +1,112 @@
+from concurrent.futures import ThreadPoolExecutor
+from threading import Event
+from unittest import TestCase
+from unittest.mock import patch
+from uuid import uuid4
+
+import psycopg
+from fastapi.testclient import TestClient
+
+from pg_fixture import create_schema
+from tripplan.main import create_app
+
+TRIP = {"title": "Sharing trip", "startDate": "2027-02-26", "endDate": "2027-03-01"}
+
+
+class IdentityFixture:
+    def __init__(self):
+        self.ids = {name: uuid4() for name in ("owner", "editor", "other")}
+        self.emails = {name: name + "@example.test" for name in self.ids}
+
+    def user_id(self, token):
+        return self.ids.get(token)
+
+    def principal(self, token):
+        from tripplan.models.collaboration import Principal
+        return Principal(self.ids[token], self.emails[token]) if token in self.ids else None
+
+
+class CollaborationTests(TestCase):
+    def setUp(self):
+        self.identities = IdentityFixture()
+        self.dsn = create_schema(self)
+        self.client = self.enterContext(TestClient(
+            create_app(self.dsn, identity=self.identities),
+            base_url="http://localhost", client=("127.0.0.1", 0),
+        ))
+        self.owner = {"Authorization": "Bearer owner"}
+        self.editor = {"Authorization": "Bearer editor"}
+        self.other = {"Authorization": "Bearer other"}
+        created = self.client.post("/api/trips", json=TRIP, headers=self.owner)
+        self.assertEqual(created.status_code, 201)
+        self.trip_id = created.json()["id"]
+        self.path = f"/api/trips/{self.trip_id}"
+        self.day = self.path + "/days/2027-02-26/activities"
+
+    def grant(self, email=" Editor@EXAMPLE.TEST "):
+        return self.client.post(self.path + "/editors", json={"email": email}, headers=self.owner)
+
+    def test_verified_matching_account_activates_pending_grant_and_can_edit(self):
+        granted = self.grant()
+        self.assertEqual(granted.status_code, 200)
+        self.assertEqual(granted.json(), [{"email": "editor@example.test", "status": "pending"}])
+        self.assertEqual(self.client.get(self.path, headers=self.other).status_code, 404)
+        self.assertEqual(self.client.get(self.path, headers=self.editor).json()["access"], "editor")
+        self.assertEqual(self.client.get(self.path + "/editors", headers=self.owner).json()[0]["status"], "active")
+        self.assertEqual(len(self.client.get("/api/trips", headers=self.editor).json()), 1)
+        self.assertEqual(self.client.post(self.day, headers=self.editor, json={"title": "Editor activity"}).status_code, 201)
+        self.assertEqual(self.client.post(self.path + "/share-link", headers=self.editor).status_code, 404)
+        self.assertEqual(self.client.get(self.path + "/editors", headers=self.editor).status_code, 404)
+
+    def test_revoke_removes_access_and_does_not_rebind_to_another_account(self):
+        self.grant().raise_for_status()
+        self.client.get(self.path, headers=self.editor).raise_for_status()
+        self.identities.emails["editor"] = "new@example.test"
+        self.identities.emails["other"] = "editor@example.test"
+        self.assertEqual(self.client.get(self.path, headers=self.other).status_code, 404)
+        self.assertEqual(self.client.get(self.path, headers=self.editor).json()["access"], "editor")
+        revoked = self.client.request("DELETE", self.path + "/editors", json={"email": "editor@example.test"}, headers=self.owner)
+        self.assertEqual(revoked.status_code, 200)
+        self.assertEqual(self.client.get(self.path, headers=self.editor).status_code, 404)
+        self.assertEqual(self.client.get("/api/trips", headers=self.editor).json(), [])
+        self.assertEqual(self.client.post(self.day, headers=self.editor, json={"title": "Denied"}).status_code, 404)
+
+    def test_current_link_is_view_only_and_rotation_invalidates_first(self):
+        key = self.client.post(self.path + "/share-link", headers=self.owner).json()["key"]
+        viewer = {**self.other, "X-Trip-View-Key": key}
+        self.assertEqual(self.client.get(self.path, headers=viewer).json()["access"], "viewer")
+        self.assertEqual(self.client.get("/api/trips", headers=viewer).json(), [])
+        self.assertEqual(self.client.post(self.day, headers=viewer, json={"title": "Denied"}).status_code, 404)
+        self.client.post(self.path + "/share-link", headers=self.owner).raise_for_status()
+        self.assertEqual(self.client.get(self.path, headers=viewer).status_code, 404)
+
+    def test_pending_editor_cannot_activate_twice_on_simultaneous_reads(self):
+        self.grant().raise_for_status()
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            paths = [self.path, "/api/trips"]
+            results = list(pool.map(lambda path: self.client.get(path, headers=self.editor), paths))
+        self.assertEqual([r.status_code for r in results], [200, 200])
+        self.assertEqual(len(results[1].json()), 1)
+        self.assertEqual(self.client.get(self.path + "/editors", headers=self.owner).json(),
+                         [{"email": "editor@example.test", "status": "active"}])
+
+
+    def test_revocation_committed_while_writer_waits_is_applied_under_the_trip_lock(self):
+        self.grant().raise_for_status()
+        self.client.get(self.path, headers=self.editor).raise_for_status()
+        repository = self.client.app.state.itinerary.repository
+        add = repository.add_activity
+        reached = Event()
+
+        def at_repository(*args, **kwargs):
+            reached.set()
+            return add(*args, **kwargs)
+
+        with ThreadPoolExecutor(max_workers=1) as pool, patch.object(repository, "add_activity", at_repository):
+            with psycopg.connect(self.dsn) as conn:
+                conn.execute("SELECT id FROM trips WHERE id = %s FOR UPDATE", (self.trip_id,))
+                conn.execute("DELETE FROM trip_editor_grants WHERE trip_id = %s", (self.trip_id,))
+                queued = pool.submit(self.client.post, self.day, headers=self.editor, json={"title": "Must not persist"})
+                self.assertTrue(reached.wait(5), "The competing write should reach the repository")
+            self.assertEqual(queued.result(timeout=10).status_code, 404)
+        self.assertEqual(self.client.get(self.path, headers=self.owner).json()["days"][0]["activities"], [])

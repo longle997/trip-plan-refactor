@@ -53,9 +53,10 @@ Auth outages are not treated as valid sessions.
   Existing rows are preserved but unassigned. Neither real account sign-in nor
   an old demo share URL may claim them. Assigning past trips requires its own
   reviewed mapping and migration. SQLite is not read.
+- `0004` stores owner-granted editor access; rolling it back removes editor grants.
 - Back up before migrating. Rolling back below schema 3 drops ownership values;
   do not switch back to the demo app with real data. The current application
-  requires schema 3 and never applies migrations automatically.
+  requires schema 4 and never applies migrations automatically.
 
 ## Disposable browser verification
 
@@ -89,8 +90,17 @@ API to the public or to a LAN.
 - `GET /api/session` reports whether the request has a current verified account.
 - Password and email verification operations go directly to Supabase through
   its official client. TripPlan never handles account passwords.
-- Private trip reads, edits, imports, and share-link rotation require the
-  verified creator identity. A current read-only link grants viewer access only.
+- Owner and active editor can read a private trip and edit its itinerary. Only
+  the owner can list or change editor grants or rotate read-only links. A
+  current view-only link never grants write access.
+- The grant records an email as pending. The first matching, verified
+  email/password account binds it to its stable account ID when it opens
+  the trip or lists trips. The OAuth/SSO account model is out of scope;
+  do not configure multiple verified identities for a single email.
+  An owner can revoke a pending or active grant without sending email.
+- Editor mutations and owner permission changes serialize on the trip row.
+  Authorization is rechecked after obtaining the write lock. Requests begun
+  after revocation or link rotation cannot use the old access.
 - Trip details include a `revision`; stale activity updates return HTTP 409.
 - `POST /api/trips/{id}/share-link` creates a new read-only key each call,
   invalidating the previous one. An anonymous client can send that key in

@@ -29,6 +29,12 @@ export interface TripDay {
 
 export interface Trip extends TripSummary {
   revision: number
-  access: 'owner' | 'viewer'
+  access: 'owner' | 'editor' | 'viewer'
   days: TripDay[]
+}
+
+
+export interface EditorGrant {
+  email: string
+  status: 'pending' | 'active'
 }

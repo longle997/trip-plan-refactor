@@ -7,10 +7,13 @@ import { Button } from '@/shared/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/shared/ui/dialog'
 import { Input } from '@/shared/ui/input'
 import { Label } from '@/shared/ui/label'
+import { EditorAccess } from './editor-access'
 import { readOnlyLink } from './share-link'
 
 export function ShareTripDialog({ tripId }: { tripId: string }) {
   const { t } = useLanguage()
+  const [showEditors, setShowEditors] = useState(false)
+  const [confirmRotate, setConfirmRotate] = useState(false)
   const [link, setLink] = useState('')
   const [pending, setPending] = useState(false)
   const [notice, setNotice] = useState<MessageKey>()
@@ -24,6 +27,7 @@ export function ShareTripDialog({ tripId }: { tripId: string }) {
     busy.current = true
     attempt.current += 1
     // The server might rotate the key before a response reaches us.
+    setConfirmRotate(false)
     setLink('')
     setPending(true)
     setNotice(undefined)
@@ -54,11 +58,11 @@ export function ShareTripDialog({ tripId }: { tripId: string }) {
     }
   }
 
-  return <Dialog onOpenChange={() => setNotice(undefined)}>
+  return <Dialog onOpenChange={() => { setNotice(undefined); setConfirmRotate(false); setShowEditors(false) }}>
     <DialogTrigger asChild>
       <Button size="sm" className="min-h-10 px-2.5 sm:px-3"><Share2 className="hidden sm:block" />{t('shareTrip')}</Button>
     </DialogTrigger>
-    <DialogContent closeLabel={t('close')} className="bg-card">
+    <DialogContent closeLabel={t('close')} className="max-h-[90dvh] overflow-y-auto bg-card">
       <DialogHeader>
         <DialogTitle>{t('shareTrip')}</DialogTitle>
         <DialogDescription>{t('shareDescription')}</DialogDescription>
@@ -71,11 +75,16 @@ export function ShareTripDialog({ tripId }: { tripId: string }) {
       {notice && <p role="status" className="text-sm">{t(notice)}</p>}
       {error && <p role="alert" className="text-sm text-destructive">{t(error)}</p>}
       <DialogFooter>
+        {confirmRotate && <Button type="button" variant="outline" onClick={() => setConfirmRotate(false)}>{t('shareCancelRotate')}</Button>}
+
         {link && <Button type="button" variant="outline" disabled={pending} onClick={() => void copyLink()}>{t('copyLink')}</Button>}
-        <Button type="button" disabled={pending} onClick={() => void createLink()}>
-          {t(pending ? 'creatingLink' : link ? 'rotateShareLink' : 'createShareLink')}
+        <Button type="button" disabled={pending} onClick={() => link && !confirmRotate ? setConfirmRotate(true) : void createLink()}>
+          {t(pending ? 'creatingLink' : confirmRotate ? 'shareConfirmRotate' : link ? 'rotateShareLink' : 'createShareLink')}
         </Button>
       </DialogFooter>
+      <Button type="button" variant="outline" aria-expanded={showEditors}
+        onClick={() => setShowEditors(value => !value)}>{t('editorsManage')}</Button>
+      {showEditors && <EditorAccess tripId={tripId} />}
     </DialogContent>
   </Dialog>
 }

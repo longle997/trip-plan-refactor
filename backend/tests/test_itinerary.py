@@ -160,5 +160,5 @@ class ItineraryServiceTests(TestCase):
                 TripDraft.model_validate({
                     "title": "Test", "startDate": "2027-02-26", "endDate": "2027-02-26",
                 }).start_date,
-                ActivityDraft(title="Café"),
+                ActivityDraft(title="Café"), uuid4(),
             )
