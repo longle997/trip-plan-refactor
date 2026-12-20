@@ -7,7 +7,7 @@ from psycopg.errors import RaiseException
 from identity_fixture import FixtureIdentity, OWNER_HEADER
 from pg_fixture import create_schema
 from tripplan.main import create_app
-from tripplan.migrate import migrate, status
+from tripplan.migrate import VERSIONS, migrate, status
 from tripplan.repositories.database import PostgresDatabase
 
 
@@ -50,7 +50,7 @@ class WorkspaceSectionTests(TestCase):
         blank = self.snapshot()
         self.assertEqual(blank["sectionData"], {"entries": [], "customSections": [], "builtinColumns": {}})
         self.assertEqual([s["id"] for s in blank["sections"]],
-                         ["itinerary", "members", "lodging", "transport", "favorites"])
+                         ["itinerary", "members", "expenses", "lodging", "transport", "favorites"])
         samples = {
             "lodging": {"name": "Nhà Thông", "location": "Đà Lạt", "phone": "0900000001"},
             "ride": {"mode": "car", "start": "06:45", "pickup": "Bến xe", "date": "2027-02-12"},
@@ -164,7 +164,7 @@ class WorkspaceSectionTests(TestCase):
             "expectedRevision": updated["revision"],
         }).raise_for_status().json()
         self.assertEqual({s["id"]:s["visible"] for s in saved["sections"]}, {
-            "itinerary":True,"members":False,"lodging":False,"transport":True,"favorites":True,
+            "itinerary":True,"members":False,"lodging":False,"transport":True,"favorites":True,"expenses":True,
             section_id:False,
         })
         self.assertEqual(saved["sectionData"], before["sectionData"])
@@ -177,7 +177,7 @@ class WorkspaceSectionTests(TestCase):
         self.custom("Giữ nguyên", []).raise_for_status()
         with self.assertRaisesRegex(RaiseException, "saved workspace"):
             migrate(PostgresDatabase(self.dsn), 9)
-        self.assertEqual(status(PostgresDatabase(self.dsn))[-1], 10)
+        self.assertEqual(status(PostgresDatabase(self.dsn))[-1], VERSIONS[-1])
         self.assertEqual(self.snapshot()["sectionData"]["customSections"][0]["title"], "Giữ nguyên")
 
     def test_builtin_column_changes_preserve_base_and_other_table_values(self):

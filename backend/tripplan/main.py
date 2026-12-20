@@ -8,6 +8,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from .endpoints.finance import router as finance_router
 from .endpoints.itinerary import router as itinerary_router
 from .endpoints.session import router as session_router
 from .endpoints.local_access import LocalApiAccess, validate_frontend_origin
@@ -16,6 +17,7 @@ from .models.collaboration import Principal
 from .models.workspace_values import InvalidWorkspace
 from .repositories.collaboration import AccessDenied, CollaborationRepository
 from .repositories.database import PostgresDatabase, database_url
+from .repositories.finance import InvalidFinance
 from .repositories.itinerary import InvalidDay, MissingDay, PostgresItineraryRepository, RevisionConflict
 from .repositories.itinerary_columns import InvalidColumn
 from .services.collaboration import CollaborationService, InvalidEditor
@@ -68,7 +70,8 @@ def create_app(dsn: str | None = None, *, identity: Identity | None = None) -> F
     @app.exception_handler(InvalidDay)
     @app.exception_handler(InvalidColumn)
     @app.exception_handler(InvalidWorkspace)
-    async def handle_invalid_import(_request: Request, error: InvalidImport | InvalidDay | InvalidEditor | InvalidColumn | InvalidWorkspace) -> JSONResponse:
+    @app.exception_handler(InvalidFinance)
+    async def handle_invalid_import(_request: Request, error: InvalidImport | InvalidDay | InvalidEditor | InvalidColumn | InvalidWorkspace | InvalidFinance) -> JSONResponse:
         return JSONResponse({"detail": str(error)}, status_code=422)
 
     @app.exception_handler(RevisionConflict)
@@ -76,5 +79,6 @@ def create_app(dsn: str | None = None, *, identity: Identity | None = None) -> F
         return JSONResponse({"detail": str(error)}, status_code=409)
 
     app.include_router(itinerary_router)
+    app.include_router(finance_router)
     app.include_router(session_router)
     return app

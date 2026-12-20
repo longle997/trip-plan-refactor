@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_vali
 from ..utils.calendar import IsoDate
 from .columns import ColumnValue, ItineraryColumn
 from .common import RequestModel, Revision, RevisionCheck
+from .finance import Finance
 from .navigation import MAX_CUSTOM_SECTIONS, BUILTIN_SECTION_IDS, Member, MemberFields, Section, default_sections
 from .workspace import SectionData
 
@@ -120,6 +121,7 @@ class Trip(TripSummary):
     members: list[Member] = Field(default_factory=list)
     sections: list[Section] = Field(default_factory=default_sections)
     section_data: SectionData = Field(default_factory=SectionData, serialization_alias="sectionData")
+    finance: Finance = Field(default_factory=Finance)
 
 
 TripAccess = Literal["owner", "editor", "viewer"]

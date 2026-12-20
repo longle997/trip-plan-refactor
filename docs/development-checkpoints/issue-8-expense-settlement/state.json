@@ -1,0 +1,1 @@
+{"issue":8,"base":"339cf1e7908369df9e44de8b68857b26c4f7eca5","stage":"verified_for_pull_request","verification":"64 backend and 30 frontend tests, production build, four Chromium profiles, six original-design comparisons. Zero skips.","next":"Publish review PR, leave open pending merge, continue issue 9 against verified stack."}

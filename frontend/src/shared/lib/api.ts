@@ -1,5 +1,5 @@
 import { authHeaders } from "../../features/session/supabase.ts"
-import type { Activity, ActivityDraft, EditorGrant, ItineraryColumnsEdit, Member, MemberDraft, WorkspaceSection, SectionEntryDraft, BuiltinColumnKind, ItineraryColumn, Trip, TripDraft, TripPreferences, TripSummary } from './contracts'
+import type { Activity, ActivityDraft, EditorGrant, ExpenseDraft, ContributionDraft, ItineraryColumnsEdit, Member, MemberDraft, WorkspaceSection, SectionEntryDraft, BuiltinColumnKind, ItineraryColumn, Trip, TripDraft, TripPreferences, TripSummary } from './contracts'
 
 export class ApiError extends Error {
   readonly status: number
@@ -35,7 +35,38 @@ function activityPath(tripId: string, dayId: string) {
   return dayPath(tripId, dayId) + '/activities'
 }
 
+
+function financePath(tripId: string, resource: 'expenses' | 'fund' | 'contributions', id?: string) {
+  return '/trips/' + encodeURIComponent(tripId) + '/' + resource + (id ? '/' + encodeURIComponent(id) : '')
+}
+
 export const tripApi = {
+  saveExpense(tripId: string, draft: ExpenseDraft, expectedRevision: number, id?: string) {
+    return request<Trip>(financePath(tripId, 'expenses', id), {
+      method: id ? 'PUT' : 'POST', body: JSON.stringify({ ...draft, expectedRevision }),
+    })
+  },
+  deleteExpense(tripId: string, id: string, expectedRevision: number) {
+    return request<Trip>(financePath(tripId, 'expenses', id), {
+      method: 'DELETE', body: JSON.stringify({ confirm: true, expectedRevision }),
+    })
+  },
+  saveFund(tripId: string, initialAmount: string, expectedRevision: number) {
+    return request<Trip>(financePath(tripId, 'fund'), {
+      method: 'PUT', body: JSON.stringify({ initialAmount, expectedRevision }),
+    })
+  },
+  saveContribution(tripId: string, draft: ContributionDraft, expectedRevision: number, id?: string) {
+    return request<Trip>(financePath(tripId, 'contributions', id), {
+      method: id ? 'PUT' : 'POST', body: JSON.stringify({ ...draft, expectedRevision }),
+    })
+  },
+  deleteContribution(tripId: string, id: string, expectedRevision: number) {
+    return request<Trip>(financePath(tripId, 'contributions', id), {
+      method: 'DELETE', body: JSON.stringify({ confirm: true, expectedRevision }),
+    })
+  },
+
   list(signal?: AbortSignal) { return request<TripSummary[]>('/trips', { signal }) },
   get(id: string, signal?: AbortSignal, viewKey?: string) {
     return request<Trip>('/trips/' + encodeURIComponent(id), {

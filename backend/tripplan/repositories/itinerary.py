@@ -9,13 +9,17 @@ from psycopg.rows import DictRow
 from psycopg.types.json import Jsonb
 
 from ..models.itinerary import Activity, Day, ImportMode, ItineraryColumn, ItineraryColumnsEdit, ItineraryMode, ItineraryPreferences, TripAccess, TripSummary
+from ..models.finance import ContributionEdit, ExpenseEdit, FundEdit
 from ..models.navigation import Member, Section
 from ..models.workspace import BuiltinColumnKind, CustomSection, SectionData, SectionEntry
 from ..utils.calendar import inclusive_dates
 from .collaboration import AccessDenied, EditorRole, lock_for, role_for
 from .database import PostgresDatabase
+from .finance import (
+    FinanceSnapshot, load_ledger, remove_contribution, remove_expense, update_fund, write_contribution, write_expense,
+)
 from .itinerary_columns import check_values, load_columns, replace_columns
-from .navigation import insert_member, load_members, load_sections, reconcile_sections, remove_member, save_sections, update_member
+from .navigation import default_expense_position, insert_member, load_members, load_sections, reconcile_sections, remove_member, save_sections, update_member
 from .workspace import custom_sections, load_section_data, remove_entry, write_builtin_columns, write_custom_section, write_entry
 
 
@@ -32,10 +36,15 @@ class InvalidDay(Exception):
 
 
 DayKey = date | UUID
-Snapshot = tuple[TripSummary, int, list[Day], ItineraryMode, list[ItineraryColumn], list[Member], list[Section], SectionData]
+Snapshot = tuple[TripSummary, int, list[Day], ItineraryMode, list[ItineraryColumn], list[Member], list[Section], SectionData, FinanceSnapshot]
 
 
 class ItineraryRepository(Protocol):
+    def save_expense(self, trip: UUID, actor: UUID, expense: UUID, draft: ExpenseEdit, *, edit: bool) -> bool: ...
+    def delete_expense(self, trip: UUID, actor: UUID, expense: UUID, revision: int) -> bool: ...
+    def save_fund(self, trip: UUID, actor: UUID, draft: FundEdit) -> None: ...
+    def save_contribution(self, trip: UUID, actor: UUID, contribution: UUID, draft: ContributionEdit, *, edit: bool) -> bool: ...
+    def delete_contribution(self, trip: UUID, actor: UUID, contribution: UUID, revision: int) -> bool: ...
     def update_section_columns(self, trip_id: UUID, actor: UUID, kind: BuiltinColumnKind, draft: ItineraryColumnsEdit) -> None: ...
     def save_section_entry(self, trip_id: UUID, actor: UUID, revision: int, entry: SectionEntry, *, edit: bool) -> bool: ...
     def delete_section_entry(self, trip_id: UUID, actor: UUID, revision: int, entry_id: UUID) -> bool: ...
@@ -148,7 +157,7 @@ class PostgresItineraryRepository:
             [ItineraryColumn.model_validate(item) for item in trip["itinerary_columns"]],
             load_members(conn, trip_id, include_contacts=include_contacts),
             load_sections(trip["workspace_sections"], [section.id for section in data.custom_sections]),
-            data,
+            data, load_ledger(conn, trip_id),
         )
 
     @staticmethod
@@ -204,8 +213,14 @@ class PostgresItineraryRepository:
         with self.db.connect() as conn:
             self._lock_revision(conn, trip_id, actor, revision)
             raw = conn.execute("SELECT workspace_sections FROM trips WHERE id = %s", (trip_id,)).fetchone()
-            current = load_sections(raw["workspace_sections"], [item.id for item in custom_sections(conn, trip_id)])
-            save_sections(conn, trip_id, reconcile_sections(current, sections))
+            saved = raw["workspace_sections"]
+            current = load_sections(saved, [item.id for item in custom_sections(conn, trip_id)])
+            updated = reconcile_sections(current, sections)
+            if not any(item.id == "expenses" for item in sections) and not any(
+                item["id"] == "expenses" for item in (saved or [])
+            ):
+                updated = default_expense_position(updated)
+            save_sections(conn, trip_id, updated)
             self._bump(conn, trip_id)
 
     def save_section_entry(
@@ -243,6 +258,46 @@ class PostgresItineraryRepository:
             self._lock_revision(conn, trip_id, actor, draft.expected_revision)
             write_builtin_columns(conn, trip_id, kind, draft.columns, draft.confirm_removed_ids)
             self._bump(conn, trip_id)
+
+    def save_expense(self, trip: UUID, actor: UUID, expense: UUID, draft: ExpenseEdit, *, edit: bool) -> bool:
+        with self.db.connect() as conn:
+            self._lock_revision(conn, trip, actor, draft.expected_revision)
+            if not write_expense(conn, trip, expense, draft, edit=edit):
+                return False
+            self._bump(conn, trip)
+            return True
+
+    def delete_expense(self, trip: UUID, actor: UUID, expense: UUID, revision: int) -> bool:
+        with self.db.connect() as conn:
+            self._lock_revision(conn, trip, actor, revision)
+            if not remove_expense(conn, trip, expense):
+                return False
+            self._bump(conn, trip)
+            return True
+
+    def save_fund(self, trip: UUID, actor: UUID, draft: FundEdit) -> None:
+        with self.db.connect() as conn:
+            self._lock_revision(conn, trip, actor, draft.expected_revision)
+            update_fund(conn, trip, int(draft.initial_amount))
+            self._bump(conn, trip)
+
+    def save_contribution(
+        self, trip: UUID, actor: UUID, contribution: UUID, draft: ContributionEdit, *, edit: bool,
+    ) -> bool:
+        with self.db.connect() as conn:
+            self._lock_revision(conn, trip, actor, draft.expected_revision)
+            if not write_contribution(conn, trip, contribution, draft, edit=edit):
+                return False
+            self._bump(conn, trip)
+            return True
+
+    def delete_contribution(self, trip: UUID, actor: UUID, contribution: UUID, revision: int) -> bool:
+        with self.db.connect() as conn:
+            self._lock_revision(conn, trip, actor, revision)
+            if not remove_contribution(conn, trip, contribution):
+                return False
+            self._bump(conn, trip)
+            return True
 
     def update_preferences(self, trip_id: UUID, actor: UUID, draft: ItineraryPreferences) -> None:
         with self.db.connect() as conn:

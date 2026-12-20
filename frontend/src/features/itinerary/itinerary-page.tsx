@@ -23,6 +23,7 @@ import { Members } from '@/features/workspace/members'
 import { useActiveSection, WorkspaceNavigation } from '@/features/workspace/navigation'
 import { SectionsDialog } from '@/features/workspace/sections-dialog'
 import { TripHeading } from '@/features/workspace/trip-heading'
+import { FinancePanel } from '@/features/finance/finance-panel'
 import { CustomTitleEditor, SectionPanel } from '@/features/trip-sections/section-panel'
 
 function Workspace({ trip, save, saveDay, deleteDay, deleteActivity, saveSettings, saveColumns, onImported, saveMember, deleteMember, saveSections }: {
@@ -116,7 +117,8 @@ function Workspace({ trip, save, saveDay, deleteDay, deleteActivity, saveSetting
       <TripHeading trip={trip} manage={canEdit ? openSections : undefined} />
       <main ref={content} className="px-2.5 pt-6 pb-[calc(var(--workspace-dock-height)+5rem+env(safe-area-inset-bottom))] sm:px-6 md:pb-20 lg:pb-10 lg:px-7">
         <div data-workspace-panel hidden={active !== 'members'}><Members trip={trip} save={saveMember} remove={deleteMember} /></div>
-        {active !== 'itinerary' && active !== 'members' && <div data-workspace-panel>
+        {active === 'expenses' && <div data-workspace-panel><FinancePanel trip={trip} updated={onImported} /></div>}
+        {active !== 'itinerary' && active !== 'members' && active !== 'expenses' && <div data-workspace-panel>
           <SectionPanel key={active} active={active} trip={trip} updated={onImported} />
         </div>}
         <div data-workspace-panel hidden={active !== 'itinerary'}>
