@@ -1,0 +1,5 @@
+# Next slice discovery · activity and linked expense
+
+The original does more than link an existing expense from the finance section. Its activity form can create/update the generated expense along with the activity in one save (original Itinerary.jsx at the ActivityForm submit, and activityExpense.js). A two-step shortcut is not full parity if it can save one half and fail on the other.
+
+Before implementation: read the expense helper's empty-amount and genuinely linked/manual expense behavior, preserve financial history and settlement rules, and check with the existing transaction boundary. Reuse finance normalization and permission/optimistic revision checks; identify generated records explicitly rather than guessing by name. Separate the preview/cancel state from persistence. Verify new and existing activities, missing payer/invalid split, Cancel, stale revision, activity deletion/unlink behavior, desktop/mobile and viewers. Do not accidentally replace standalone expenses attached to an activity, or bypass any existing settlement guards.

@@ -6,13 +6,13 @@ import { Label } from '@/shared/ui/label'
 import { WorkspaceDialog } from '../workspace/workspace-dialog'
 import { addLabel, type Field } from './fields'
 
-export function EntryEditor({ kind, row, fields, remove, close, save }: {
+export function EntryEditor({ kind, row, fields, remove, close, save, prefillName }: {
   kind: EntryKind; row?: SectionEntry; fields: Field[]; remove?: () => Promise<void>
-  close: () => void; save: (values: Record<string, string>) => Promise<void>
+  prefillName?: string; close: () => void; save: (values: Record<string, string>) => Promise<void>
 }) {
   const { t } = useLanguage()
   const [values, setValues] = useState<Record<string, string>>(
-    () => row?.values ?? (kind === 'food' ? { eaten: 'no' } : {}),
+    () => row?.values ?? (kind === 'food' ? { eaten: 'no' } : prefillName ? { name: prefillName } : {}),
   )
   const display = (label: Field['label']) => typeof label === 'string' ? t(label) : label.text
   if (remove) return <WorkspaceDialog title="sectionRemove" description="sectionRemoveHint"

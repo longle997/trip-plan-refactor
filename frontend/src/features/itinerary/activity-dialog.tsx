@@ -15,6 +15,7 @@ export interface ActivityEditor {
   dayId: string
   date: string | null
   activity?: Activity
+  prefillTitle?: string
   revision?: number
 }
 
@@ -84,7 +85,7 @@ export function ActivityDialog({ editor, close, onSave, onDelete, columns }: {
       <form className="grid gap-4" onSubmit={submit}>
         <div className="grid gap-2">
           <Label htmlFor="activity-title">{t('activityTitle')}</Label>
-          <Input id="activity-title" name="title" required maxLength={160} defaultValue={values?.title} disabled={pending} />
+          <Input id="activity-title" name="title" required maxLength={160} defaultValue={values?.title ?? editor.prefillTitle} disabled={pending} />
         </div>
         <div className="grid gap-2">
           <Label htmlFor="activity-day-part">{t('activityDayPart')}</Label>

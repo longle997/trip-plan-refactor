@@ -1,13 +1,16 @@
 import { useRef, useState } from 'react'
 import { ClipboardCheck, Plus } from 'lucide-react'
-import type { Trip } from '@/shared/lib/contracts'
+import type { PollCategory, Trip } from '@/shared/lib/contracts'
 import { useLanguage } from '@/shared/lib/i18n'
 import { Button } from '@/shared/ui/button'
+import { optionEntryTarget } from './option-entry-target'
 import { PollCard } from './poll-card'
 import { pollCopy } from './poll-copy'
 import { PollDialog, type PollDialogState } from './poll-dialog'
 
-export function PollPanel({ trip, updated }: { trip: Trip; updated: (trip: Trip) => void }) {
+export function PollPanel({ trip, updated, useOption }: {
+  trip: Trip; updated: (trip: Trip) => void; useOption: (category: PollCategory, name: string) => void
+}) {
   const { t, language, locale } = useLanguage()
   const c = pollCopy(language)
   const [editor, setEditor] = useState<PollDialogState>()
@@ -16,6 +19,11 @@ export function PollPanel({ trip, updated }: { trip: Trip; updated: (trip: Trip)
   const trigger = useRef<HTMLButtonElement>(null)
   const canEdit = trip.access !== 'viewer'
   const polls = trip.polls
+  function canUse(category: PollCategory) {
+    const target = optionEntryTarget[category]
+    return canEdit && trip.sections.some(section => section.id === target.section && section.visible)
+      && (target.section !== 'itinerary' || trip.days.length > 0)
+  }
   function open(state: PollDialogState, button: HTMLButtonElement) {
     trigger.current = button
     setEditor(state)
@@ -54,7 +62,8 @@ export function PollPanel({ trip, updated }: { trip: Trip; updated: (trip: Trip)
     </div>
     {polls.length === 0 ? <p className="text-sm text-muted-foreground">{c.empty}</p> : <div className="grid min-w-0 gap-3">
       {polls.map(poll => <PollCard key={poll.id} poll={poll} c={c} locale={locale} access={trip.access} expanded={expanded.has(poll.id)}
-        revision={trip.revision} onToggle={() => toggle(poll.id)} open={open} />)}
+        revision={trip.revision} useOption={canUse(poll.category) ? name => useOption(poll.category, name) : undefined}
+        onToggle={() => toggle(poll.id)} open={open} />)}
     </div>}
     {canEdit && editor && <PollDialog state={editor} trip={trip} c={c} close={close} updated={updated} />}
   </section>

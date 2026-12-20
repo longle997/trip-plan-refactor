@@ -2,7 +2,7 @@ import { TripAttachmentScope } from '@/features/attachments/trip-attachments'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Columns3, Clock3, Plus, Settings2, Sunrise } from 'lucide-react'
 import { tripApi } from '@/shared/lib/api'
-import type { ActivityDraft, ItineraryColumnsEdit, MemberDraft, Trip, TripPreferences, WorkspaceSection } from '@/shared/lib/contracts'
+import type { ActivityDraft, ItineraryColumnsEdit, MemberDraft, PollCategory, Trip, TripPreferences, WorkspaceSection } from '@/shared/lib/contracts'
 import { useLanguage } from '@/shared/lib/i18n'
 import { useResource } from '@/shared/lib/use-resource'
 import { Brand } from '@/shared/ui/brand'
@@ -25,8 +25,9 @@ import { useActiveSection, WorkspaceNavigation } from '@/features/workspace/navi
 import { SectionsDialog } from '@/features/workspace/sections-dialog'
 import { TripHeading } from '@/features/workspace/trip-heading'
 import { PollPanel } from '@/features/polls/poll-panel'
+import { optionEntryTarget } from '@/features/polls/option-entry-target'
 import { FinancePanel } from '@/features/finance/finance-panel'
-import { CustomTitleEditor, SectionPanel } from '@/features/trip-sections/section-panel'
+import { CustomTitleEditor, SectionPanel, type SectionEntryPrefill } from '@/features/trip-sections/section-panel'
 
 function Workspace({ trip, viewKey, save, saveDay, deleteDay, deleteActivity, saveSettings, saveColumns, onImported, saveMember, deleteMember, saveSections }: {
   trip: Trip
@@ -46,13 +47,6 @@ function Workspace({ trip, viewKey, save, saveDay, deleteDay, deleteActivity, sa
   const active = useActiveSection(trip)
   const lastSection = useRef(active)
   const content = useRef<HTMLElement>(null)
-  useEffect(() => {
-    if (lastSection.current === active) return
-    lastSection.current = active
-    const panel = content.current?.querySelector<HTMLElement>('[data-workspace-panel]:not([hidden])')
-    panel?.querySelector<HTMLElement>('h2')?.focus({ preventScroll: true })
-    panel?.scrollIntoView({ block: 'start' })
-  }, [active])
   const manageTrigger = useRef<HTMLButtonElement | null>(null)
   const [createCustom, setCreateCustom] = useState(false)
   const [sectionEditor, setSectionEditor] = useState<{ sections: WorkspaceSection[]; revision: number }>()
@@ -63,12 +57,44 @@ function Workspace({ trip, viewKey, save, saveDay, deleteDay, deleteActivity, sa
   const [preferences, setPreferences] = useState<TripPreferences>()
   const [editor, setEditor] = useState<ActivityEditor>()
   const [dayEditor, setDayEditor] = useState<DayEditor>()
+  const [sectionPrefill, setSectionPrefill] = useState<SectionEntryPrefill & { section: 'lodging' | 'transport' }>()
+  const addActivityTrigger = useRef<HTMLButtonElement>(null)
   const addDayTrigger = useRef<HTMLButtonElement>(null)
   const editorTrigger = useRef<HTMLButtonElement | null>(null)
   const currentDay = trip.days.find(day => day.id === selected)
   const displayDays = currentDay ? [currentDay] : trip.days
   const activityDay = currentDay ?? trip.days[0]
   const canEdit = trip.access !== 'viewer'
+
+  useEffect(() => {
+    if (lastSection.current === active) return
+    lastSection.current = active
+    if (sectionPrefill) {
+      // SectionPanel consumes the draft only on its first render at the destination.
+      setSectionPrefill(undefined)
+      if (sectionPrefill.section === active && canEdit) return
+    }
+    if (active !== 'itinerary') setEditor(undefined)
+    else if (editor?.prefillTitle && canEdit) return
+    const panel = content.current?.querySelector<HTMLElement>('[data-workspace-panel]:not([hidden])')
+    panel?.querySelector<HTMLElement>('h2')?.focus({ preventScroll: true })
+    panel?.scrollIntoView({ block: 'start' })
+  }, [active, canEdit, editor?.prefillTitle, sectionPrefill])
+
+  function usePollOption(category: PollCategory, name: string) {
+    const target = optionEntryTarget[category]
+    if (!canEdit || !trip.sections.some(section => section.id === target.section && section.visible)) return
+    if (target.section === 'itinerary') {
+      const day = trip.days[0]
+      if (!day) return
+      editorTrigger.current = null
+      setSelected(day.id)
+      setEditor({ dayId: day.id, date: day.date, revision: trip.revision, prefillTitle: name })
+    } else {
+      setSectionPrefill({ ...target, name })
+    }
+    window.location.hash = target.section
+  }
 
   function openEditor(next: ActivityEditor, trigger: HTMLButtonElement) {
     editorTrigger.current = trigger
@@ -78,7 +104,7 @@ function Workspace({ trip, viewKey, save, saveDay, deleteDay, deleteActivity, sa
   function closeEditor() {
     const trigger = editorTrigger.current
     setEditor(undefined)
-    requestAnimationFrame(() => (trigger?.isConnected ? trigger : addDayTrigger.current)?.focus())
+    requestAnimationFrame(() => (trigger?.isConnected ? trigger : addActivityTrigger.current ?? addDayTrigger.current)?.focus())
   }
 
   function closeDayEditor() {
@@ -121,11 +147,13 @@ function Workspace({ trip, viewKey, save, saveDay, deleteDay, deleteActivity, sa
       <main ref={content} className="px-2.5 pt-6 pb-[calc(var(--workspace-dock-height)+5rem+env(safe-area-inset-bottom))] sm:px-6 md:pb-20 lg:pb-10 lg:px-7">
         <div data-workspace-panel hidden={active !== 'members'}><Members trip={trip} save={saveMember} remove={deleteMember} /></div>
         {active === 'expenses' && <div data-workspace-panel><TripAttachmentScope tripId={trip.id} revision={trip.revision} viewKey={viewKey}><FinancePanel trip={trip} updated={onImported} /></TripAttachmentScope></div>}
-        {active === 'polls' && <div data-workspace-panel><PollPanel trip={trip} updated={onImported} /></div>}
+        {active === 'polls' && <div data-workspace-panel><PollPanel trip={trip} updated={onImported} useOption={usePollOption} /></div>}
         {active !== 'itinerary' && active !== 'members' && active !== 'expenses' && active !== 'polls' && <div data-workspace-panel>
           {active === 'lodging' || active === 'favorites'
-            ? <TripAttachmentScope tripId={trip.id} revision={trip.revision} viewKey={viewKey}><SectionPanel key={active} active={active} trip={trip} updated={onImported} /></TripAttachmentScope>
-            : <SectionPanel key={active} active={active} trip={trip} updated={onImported} />}
+            ? <TripAttachmentScope tripId={trip.id} revision={trip.revision} viewKey={viewKey}><SectionPanel key={active} active={active} trip={trip} updated={onImported}
+              initialEntry={sectionPrefill?.section === active ? sectionPrefill : undefined} /></TripAttachmentScope>
+            : <SectionPanel key={active} active={active} trip={trip} updated={onImported}
+              initialEntry={sectionPrefill?.section === active ? sectionPrefill : undefined} />}
         </div>}
         <div data-workspace-panel hidden={active !== 'itinerary'}>
         <Card className="gap-0 overflow-hidden rounded-2xl border-border-subtle py-0">
@@ -137,7 +165,7 @@ function Workspace({ trip, viewKey, save, saveDay, deleteDay, deleteActivity, sa
               </div>
               {canEdit && activityDay && <div className="fixed inset-x-0 bottom-[calc(var(--workspace-dock-height)+env(safe-area-inset-bottom))] z-10 flex flex-wrap items-center justify-end gap-2 border-t border-border bg-background px-3 py-2 md:static md:border-0 md:bg-transparent md:p-0">
                 <ExcelImportDialog tripId={trip.id} revision={trip.revision} onImported={onImported} />
-                <Button className="min-h-11 flex-1 font-bold md:flex-none"
+                <Button ref={addActivityTrigger} className="min-h-11 flex-1 font-bold md:flex-none"
                   onClick={event => openEditor({ dayId: activityDay.id, date: activityDay.date }, event.currentTarget)}><Plus /> {t('addActivity')}</Button>
               </div>}
             </div>
@@ -180,7 +208,7 @@ function Workspace({ trip, viewKey, save, saveDay, deleteDay, deleteActivity, sa
       create={() => { setSectionEditor(undefined); setCreateCustom(true) }}
       close={() => { setSectionEditor(undefined); requestAnimationFrame(() => manageTrigger.current?.focus()) }}
       save={sections => saveSections(sections, sectionEditor.revision)} />}
-    {canEdit && editor && <ActivityDialog editor={editor} columns={trip.columns} close={closeEditor} onSave={draft => save(editor, draft)}
+    {active === 'itinerary' && canEdit && editor && <ActivityDialog editor={editor} columns={trip.columns} close={closeEditor} onSave={draft => save(editor, draft)}
       onDelete={editor.activity ? () => deleteActivity(editor) : undefined} />}
     {canEdit && columnsEditor && <ColumnsDialog editor={columnsEditor} close={closeColumns} save={saveColumns} />}
     {canEdit && preferences && <TripSettingsDialog initial={preferences} close={closePreferences}

@@ -29,7 +29,8 @@ const panelInfo = {
   custom: { icon: Table2, title: 'customEntryName', description: 'customDescription' },
 } as const
 
-type Editing = { entry?: SectionEntry; revision: number; remove?: boolean }
+type Editing = { entry?: SectionEntry; revision: number; remove?: boolean; prefillName?: string }
+export type SectionEntryPrefill = { kind: 'lodging' | 'ride' | 'rental'; name: string }
 
 export function CustomTitleEditor({ trip, custom, close, updated }: {
   trip: Trip; custom?: CustomSection; close: () => void; updated: (trip: Trip) => void
@@ -54,13 +55,18 @@ export function CustomTitleEditor({ trip, custom, close, updated }: {
   </WorkspaceDialog>
 }
 
-export function SectionPanel({ active, trip, updated }: { active: SectionId; trip: Trip; updated: (value: Trip) => void }) {
+export function SectionPanel({ active, trip, updated, initialEntry }: {
+  active: SectionId; trip: Trip; updated: (value: Trip) => void; initialEntry?: SectionEntryPrefill
+}) {
   const { t, language } = useLanguage()
   const copy = sectionCopy[language]
   const definition = trip.sectionData.customSections.find(section => section.id === active)
   const choices = tabs[active]
-  const [kind, setKind] = useState<EntryKind>(choices?.[0]?.kind ?? (active === 'lodging' ? 'lodging' : 'custom'))
-  const [editing, setEditing] = useState<Editing>()
+  const prefill = trip.access !== 'viewer' ? initialEntry : undefined
+  const [kind, setKind] = useState<EntryKind>(prefill?.kind ?? choices?.[0]?.kind ?? (active === 'lodging' ? 'lodging' : 'custom'))
+  const [editing, setEditing] = useState<Editing | undefined>(() => prefill
+    ? { prefillName: prefill.name, revision: trip.revision }
+    : undefined)
   const [columns, setColumns] = useState<{ revision: number; values: CustomSection['columns'] }>()
   const [rename, setRename] = useState(false)
   const [query, setQuery] = useState('')
@@ -190,7 +196,7 @@ export function SectionPanel({ active, trip, updated }: { active: SectionId; tri
         : <SectionRows rows={visible} fields={fields} kind={kind} editable={editable} edit={openRow} />)
         : <p role="status" className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">{t(rows.length ? 'sectionNoResults' : 'sectionEmpty')}</p>}
     </CardContent>
-    {editing && editable && <EntryEditor kind={kind} row={editing.entry} fields={fields} close={close}
+    {editing && editable && <EntryEditor kind={kind} row={editing.entry} prefillName={editing.prefillName} fields={fields} close={close}
       remove={editing.remove && editing.entry ? async () => updated(await tripApi.deleteSectionEntry(trip.id, editing.entry!.id, editing.revision)) : undefined}
       save={async values => updated(await tripApi.saveSectionEntry(trip.id, {
         kind, values, sectionId: definition?.id ?? null,
