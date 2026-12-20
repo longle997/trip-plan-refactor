@@ -5,23 +5,30 @@ from typing import Protocol
 import httpx
 
 from fastapi import FastAPI, Request
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from .endpoints.attachments import router as attachments_router
 from .endpoints.finance import router as finance_router
 from .endpoints.itinerary import router as itinerary_router
 from .endpoints.polls import router as polls_router
 from .endpoints.session import router as session_router
+from .endpoints.workbook import router as workbook_router
 from .endpoints.local_access import LocalApiAccess, validate_frontend_origin
 from .migrate import require_current
 from .models.collaboration import Principal
 from .models.workspace_values import InvalidWorkspace
+from .repositories.attachments import AttachmentRepository
 from .repositories.collaboration import AccessDenied, CollaborationRepository
 from .repositories.database import PostgresDatabase, database_url
 from .repositories.finance import InvalidFinance
 from .repositories.itinerary import InvalidDay, MissingDay, PostgresItineraryRepository, RevisionConflict
 from .repositories.itinerary_columns import InvalidColumn
 from .repositories.polls import DuplicateBallot, InvalidPoll
+from .repositories.workbook import WorkbookImportError
+from .services.attachments import AttachmentService
 from .services.collaboration import CollaborationService, InvalidEditor
 from .services.itinerary import InvalidImport, ItineraryService, NotFound
 from .services.supabase_identity import AuthUnavailable, configured_identity
@@ -38,6 +45,7 @@ def create_app(dsn: str | None = None, *, identity: Identity | None = None) -> F
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         require_current(db)
+        app.state.attachments = AttachmentService(AttachmentRepository(db))
         app.state.itinerary = ItineraryService(repository)
         app.state.collaboration = CollaborationService(CollaborationRepository(db))
         with httpx.Client(timeout=5, follow_redirects=False, trust_env=False) as client:
@@ -77,6 +85,21 @@ def create_app(dsn: str | None = None, *, identity: Identity | None = None) -> F
     async def handle_invalid_import(_request: Request, error: InvalidImport | InvalidDay | InvalidEditor | InvalidColumn | InvalidWorkspace | InvalidFinance | InvalidPoll) -> JSONResponse:
         return JSONResponse({"detail": str(error)}, status_code=422)
 
+    @app.exception_handler(RequestValidationError)
+    async def handle_request_validation(request: Request, error: RequestValidationError) -> JSONResponse:
+        route = request.scope.get("route")
+        if getattr(route, "path", None) != "/api/trips/{trip_id}/workbook-import":
+            return await request_validation_exception_handler(request, error)
+        detail = [{"loc": item["loc"], "type": item["type"]} for item in error.errors()]
+        return JSONResponse({"detail": detail}, status_code=422)
+
+    @app.exception_handler(WorkbookImportError)
+    async def handle_workbook_error(_request: Request, error: WorkbookImportError) -> JSONResponse:
+        return JSONResponse(
+            {"detail": {"sheet": error.sheet, "row": error.row, "code": error.code, "message": str(error)}},
+            status_code=422,
+        )
+
     @app.exception_handler(RevisionConflict)
     @app.exception_handler(DuplicateBallot)
     async def handle_stale_revision(_request: Request, error: RevisionConflict | DuplicateBallot) -> JSONResponse:
@@ -86,4 +109,6 @@ def create_app(dsn: str | None = None, *, identity: Identity | None = None) -> F
     app.include_router(finance_router)
     app.include_router(polls_router)
     app.include_router(session_router)
+    app.include_router(workbook_router)
+    app.include_router(attachments_router)
     return app

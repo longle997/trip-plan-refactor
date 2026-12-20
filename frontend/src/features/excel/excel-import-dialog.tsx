@@ -1,56 +1,67 @@
 import { useId, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
-import { Download, FileSpreadsheet } from 'lucide-react'
-import { ApiError, tripApi } from "@/shared/lib/api"
-import type { Trip, TripDay } from '@/shared/lib/contracts'
-import { formatDate } from '@/shared/lib/dates'
+import { FileSpreadsheet } from 'lucide-react'
+import { ApiError, tripApi } from '@/shared/lib/api'
+import type { Trip, WorkbookAttachmentUpload } from '@/shared/lib/contracts'
 import { useLanguage } from '@/shared/lib/i18n'
 import { Button } from '@/shared/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/shared/ui/dialog'
-import { Input } from '@/shared/ui/input'
-import { Label } from '@/shared/ui/label'
 import { excelImportCopy } from './excel-import-copy'
-import {
-  ExcelWorkbookError, MAX_WORKBOOK_BYTES, makeImportPayload, makeImportPreview, makeItineraryTemplate, parseItineraryWorkbook, validateWorkbookContainer,
-  type ImportMode, type PreviewDay,
-} from './itinerary-workbook'
+import { ExcelWorkbookError, type ImportMode } from './itinerary-workbook'
+import { MAX_TRIP_WORKBOOK_BYTES, makeTripWorkbookTemplate, parseTripWorkbook, TripWorkbookError, validateTripWorkbookContainer } from './trip-workbook'
+import { extractWorkbookImages, WorkbookPictureError, type WorkbookPicture } from './workbook-images'
+import { workbookCanSubmit } from './workbook-confirmation'
 
-type ImportError = 'downloadError' | 'serverError' | 'sessionError' | 'requestError' | ExcelWorkbookError
+type Parsed = ReturnType<typeof parseTripWorkbook>
+type WorkbookIssue = { code: string; sheet?: string; row?: number }
 
-export function ExcelImportDialog({ tripId, days, revision, onImported }: {
+function workbookIssue(error: unknown): WorkbookIssue {
+  if (error instanceof ExcelWorkbookError || error instanceof TripWorkbookError || error instanceof WorkbookPictureError) return error
+  return { code: 'file' }
+}
+
+function encodePicture(picture: WorkbookPicture): WorkbookAttachmentUpload {
+  if (picture.mime !== 'image/png' && picture.mime !== 'image/jpeg') throw new WorkbookPictureError('imageType')
+  // Chunk at three-byte multiples so each piece joins as one base64 value.
+  const parts: string[] = []
+  for (let cursor = 0; cursor < picture.bytes.length; cursor += 24_576) {
+    parts.push(btoa(String.fromCharCode(...picture.bytes.subarray(cursor, cursor + 24_576))))
+  }
+  return { sheet: picture.key, row: picture.row, mimeType: picture.mime, dataBase64: parts.join('') }
+}
+
+export function ExcelImportDialog({ tripId, revision, onImported }: {
   tripId: string
-  days: readonly TripDay[]
   revision: number
   onImported: (updated: Trip) => void
 }) {
-  const { language, locale } = useLanguage()
+  const { language } = useLanguage()
   const copy = excelImportCopy[language]
   const fileId = useId()
   const modeId = useId()
   const inputRef = useRef<HTMLInputElement>(null)
   const readingVersion = useRef(0)
-  const submitStarted = useRef(false)
+  const busy = useRef(false)
   const [open, setOpen] = useState(false)
   const [mode, setMode] = useState<ImportMode>('append')
-  const [preview, setPreview] = useState<{ days: PreviewDay[]; revision: number }>()
-  const activities = preview?.days ?? []
+  const [preview, setPreview] = useState<{ workbook: Parsed; pictures: WorkbookPicture[]; revision: number; name: string }>()
   const [confirmed, setConfirmed] = useState(false)
   const [reading, setReading] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string>()
+  const stale = !!preview && preview.revision !== revision
   const [reloadRequired, setReloadRequired] = useState(false)
-  const [error, setError] = useState<ImportError>()
-  const activityCount = activities.reduce((count, day) => count + day.activities.length, 0)
-  const errorMessage = reloadRequired ? copy.conflictError : error instanceof ExcelWorkbookError
-    ? (error.sheet ? copy.location(error.sheet, error.row) : '') + copy.errors[error.code]
-    : error ? copy[error] : null
+  const locked = stale || reloadRequired
+  const sheets = preview?.workbook.sheets
+  const ready = workbookCanSubmit(mode, sheets, confirmed)
 
   function openChanged(next: boolean) {
-    if (submitStarted.current) return
+    if (busy.current) return
     if (!next) {
       readingVersion.current += 1
-      setError(undefined)
+      setPreview(undefined)
       setConfirmed(false)
       setReading(false)
-      setPreview(undefined)
+      setError(undefined)
       setMode('append')
     }
     setOpen(next)
@@ -60,9 +71,9 @@ export function ExcelImportDialog({ tripId, days, revision, onImported }: {
     setError(undefined)
     try {
       const { default: writeWorkbook } = await import('write-excel-file/browser')
-      await writeWorkbook(makeItineraryTemplate(language)).toFile(language === 'vi' ? 'TripPlan-mau-lich-trinh.xlsx' : 'TripPlan-itinerary-template.xlsx')
+      await writeWorkbook(makeTripWorkbookTemplate(language)).toFile('TripPlan-template.xlsx')
     } catch {
-      setError('downloadError')
+      setError(copy.downloadError)
     }
   }
 
@@ -75,18 +86,20 @@ export function ExcelImportDialog({ tripId, days, revision, onImported }: {
     if (!file) { setReading(false); return }
     setReading(true)
     try {
-      if (!file.name.toLowerCase().endsWith('.xlsx') || file.size < 22 || file.size > MAX_WORKBOOK_BYTES) {
+      if (!file.name.toLowerCase().endsWith('.xlsx') || file.size < 22 || file.size > MAX_TRIP_WORKBOOK_BYTES) {
         throw new ExcelWorkbookError('file')
       }
       const bytes = new Uint8Array(await file.arrayBuffer())
-      validateWorkbookContainer(bytes)
+      validateTripWorkbookContainer(bytes, { allowImages: true })
       const { default: readWorkbook } = await import('read-excel-file/browser')
-      const preview = makeImportPreview(parseItineraryWorkbook(await readWorkbook(bytes), days), days)
-      if (version === readingVersion.current) setPreview({ days: preview, revision })
-    } catch (error) {
+      const workbook = parseTripWorkbook(await readWorkbook(bytes))
+      const pictures = extractWorkbookImages(bytes, workbook)
+      if (version === readingVersion.current) setPreview({ workbook, pictures, revision, name: file.name })
+    } catch (cause) {
       if (version === readingVersion.current) {
         if (inputRef.current) inputRef.current.value = ''
-        setError(error instanceof ExcelWorkbookError ? error : new ExcelWorkbookError('file'))
+        const issue = workbookIssue(cause)
+        setError((issue.sheet ? copy.location(issue.sheet, issue.row) : '') + (copy.errors[issue.code] ?? copy.requestError))
       }
     } finally {
       if (version === readingVersion.current) setReading(false)
@@ -95,27 +108,38 @@ export function ExcelImportDialog({ tripId, days, revision, onImported }: {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (submitStarted.current || reloadRequired || !confirmed || !preview || !activities.length || reading) return
-    submitStarted.current = true
+    if (busy.current || locked || !ready || !preview || !sheets || reading) return
+    busy.current = true
     setSaving(true)
     setError(undefined)
     try {
-      const updated = await tripApi.importItinerary(tripId, makeImportPayload(mode, preview.days, preview.revision))
+      const updated = await tripApi.importWorkbook(tripId, {
+        mode, expectedRevision: preview.revision, sheets,
+        ...(preview.pictures.length ? { attachments: preview.pictures.map(encodePicture) } : {}),
+      })
       if (!updated || updated.id !== tripId || !Array.isArray(updated.days) ||
-        (updated.access !== 'owner' && updated.access !== 'editor')) throw new Error('Unexpected itinerary import response')
+        (updated.access !== 'owner' && updated.access !== 'editor')) throw new Error('Unexpected workbook import response')
       onImported(updated)
-      submitStarted.current = false
+      busy.current = false
       openChanged(false)
-    } catch (error) {
-      // The server may already have applied this request. Never leave a
-      // previous confirmation armed for a second click.
+    } catch (cause) {
       setConfirmed(false)
-      const status = error instanceof ApiError ? error.status : 0
-      if (status === 409) setReloadRequired(true)
-      else setError([401, 403].includes(status) ? 'sessionError'
-        : [404, 422].includes(status) ? 'requestError' : 'serverError')
+      const status = cause instanceof ApiError ? cause.status : 0
+      if (status === 409 || ![401, 403, 404, 413, 422].includes(status)) setReloadRequired(true)
+      if (status === 422 && cause instanceof ApiError) {
+        const detail = cause.detail
+        if (detail && typeof detail === 'object' && 'sheet' in detail && typeof detail.sheet === 'string' &&
+          Object.hasOwn(preview.workbook.sourceSheets, detail.sheet)) {
+          const sheet = preview.workbook.sourceSheets[detail.sheet as keyof Parsed['sourceSheets']]
+          const row = 'row' in detail && typeof detail.row === 'number' && Number.isSafeInteger(detail.row) ? detail.row : undefined
+          const code = 'code' in detail && typeof detail.code === 'string' ? detail.code : ''
+          setError((sheet ? copy.location(sheet, row) : '') + (Object.hasOwn(copy.errors, code) ? copy.errors[code] : copy.requestError))
+        } else setError(copy.requestError)
+      } else if (status !== 409) {
+        setError(status === 401 || status === 403 ? copy.sessionError : status === 404 ? copy.requestError : status === 413 ? copy.payloadTooLarge : copy.serverError)
+      }
     } finally {
-      submitStarted.current = false
+      busy.current = false
       setSaving(false)
     }
   }
@@ -124,59 +148,59 @@ export function ExcelImportDialog({ tripId, days, revision, onImported }: {
     <DialogTrigger asChild><Button type="button" variant="outline" className="min-h-11 border-border">
       <FileSpreadsheet aria-hidden="true" />{copy.trigger}
     </Button></DialogTrigger>
-    <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain bg-card" showCloseButton={!saving} closeLabel={copy.close}
-      onEscapeKeyDown={event => { if (submitStarted.current) event.preventDefault() }}
-      onPointerDownOutside={event => { if (submitStarted.current || reading || activities.length) event.preventDefault() }}>
-      <DialogHeader>
-        <DialogTitle>{copy.title}</DialogTitle>
+    <DialogContent className="top-auto bottom-0 max-h-[92dvh] max-w-full translate-y-0 gap-3 overflow-y-auto overscroll-contain scroll-pb-20 rounded-t-2xl rounded-b-none bg-card p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:top-1/2 sm:bottom-auto sm:max-w-[29rem] sm:-translate-y-1/2 sm:rounded-2xl sm:p-6" showCloseButton={!saving}
+      closeLabel={copy.close} onEscapeKeyDown={e => { if (busy.current) e.preventDefault() }}
+      onPointerDownOutside={e => { if (busy.current || reading || preview) e.preventDefault() }}>
+      <DialogHeader className="pr-9 text-left">
+        <DialogTitle className="text-xl font-medium">{copy.title}</DialogTitle>
         <DialogDescription>{copy.description}</DialogDescription>
       </DialogHeader>
-      <form className="grid min-w-0 gap-4" onSubmit={submit}>
-        <Button type="button" variant="outline" className="min-h-11 w-fit border-border" disabled={saving} onClick={downloadTemplate}>
-          <Download aria-hidden="true" />{copy.download}
-        </Button>
-        <div className="grid min-w-0 gap-2">
-          <Label htmlFor={fileId}>{copy.file}</Label>
-          <Input ref={inputRef} id={fileId} type="file" name="workbook" disabled={saving || reloadRequired}
-            accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-            aria-describedby={fileId + '-hint'} className="min-h-11 min-w-0 pt-2" onChange={chooseFile} />
-          <p id={fileId + '-hint'} className="text-sm leading-relaxed text-muted-foreground">{copy.fileHint}</p>
-        </div>
-        <fieldset disabled={saving || reloadRequired} className="grid gap-2">
-          <legend className="text-sm font-semibold">{copy.mode}</legend>
-          <div className="flex flex-wrap gap-4">
-            {(['append', 'replace'] as const).map(option => <label key={option} className="inline-flex min-h-11 cursor-pointer items-center gap-2 text-sm">
-              <input name={modeId} type="radio" value={option} checked={mode === option}
-                className="size-4 accent-primary" onChange={() => { setMode(option); setConfirmed(false) }} />
-              {copy[option]}
-            </label>)}
-          </div>
-          <p className="text-sm text-muted-foreground">{mode === 'replace' ? copy.replaceHint : copy.appendHint}</p>
+      <form className="grid min-w-0 gap-2.5" onSubmit={submit}>
+        <Button type="button" variant="outline" className="min-h-11 w-fit" disabled={saving} onClick={downloadTemplate}>{copy.download}</Button>
+        <fieldset className="grid gap-2" disabled={saving || locked}>
+          <legend className="sr-only">{copy.mode}</legend>
+          {(['replace', 'append'] as const).map(option => <label key={option}
+            className={`flex min-h-12 cursor-pointer items-center gap-2 rounded-lg border-2 px-3 py-2 ${option === mode ? 'border-primary bg-primary/10' : 'border-border'}`}>
+            <input name={modeId} type="radio" checked={mode === option} value={option} className="size-4 accent-primary"
+              onChange={() => { setMode(option); setConfirmed(false); setError(undefined) }} />
+            <span className="grid text-sm"><strong>{copy[option]}</strong>
+              <span className={option === 'replace' ? 'text-destructive' : 'text-muted-foreground'}>
+                {option === 'replace' ? copy.replaceHint : copy.appendHint}</span></span>
+          </label>)}
         </fieldset>
+        <label htmlFor={fileId} className="flex min-h-14 cursor-pointer items-center justify-center gap-3 rounded-lg border border-dashed border-border px-3 py-2 text-sm focus-within:ring-2 focus-within:ring-ring">
+          <input ref={inputRef} id={fileId} type="file" name="workbook" disabled={saving || locked} className="sr-only"
+            accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={chooseFile} />
+          <FileSpreadsheet size={18} aria-hidden="true" />
+          <span className="min-w-0"><strong>{copy.file}</strong><span className="block truncate text-muted-foreground">{preview?.name ?? copy.fileHint}</span></span>
+        </label>
         {reading && <p role="status" className="text-sm">{copy.loading}</p>}
         {saving && <p role="status" className="text-sm">{copy.saving}</p>}
-        {errorMessage && <p role="alert" className="wrap-break-word text-sm text-destructive">{errorMessage}</p>}
-        {activities.length > 0 && <>
-          <section className="rounded-lg border border-border bg-muted p-3">
-            <h3 aria-live="polite" className="text-sm font-semibold">{copy.preview(activityCount, activities.length)}</h3>
-            <ul className="mt-2 max-h-44 space-y-1.5 overflow-y-auto text-sm text-muted-foreground" tabIndex={0}>
-              {activities.map(day => <li key={day.date} className="flex flex-wrap justify-between gap-x-2">
-                <time dateTime={day.date}>{formatDate(day.date, locale)}</time>
-                <span>{copy.count(day.activities.length)}</span>
-                {mode === 'replace' && <span className="w-full">{copy.removed(day.expectedActivityIds.length)}</span>}
-              </li>)}
-            </ul>
-          </section>
-          <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-semibold">
-            <input type="checkbox" className="size-4 accent-primary" checked={confirmed} disabled={saving || reloadRequired}
-              onChange={event => setConfirmed(event.target.checked)} />{copy.confirm}
+        {(error || locked) && <p role="alert" className="wrap-break-word rounded-md bg-destructive/10 p-3 text-sm text-destructive">{error ?? copy.conflictError}</p>}
+        {preview && sheets && <section className="rounded-lg border border-border bg-muted/60 p-3 text-sm">
+          <h3 aria-live="polite" className="font-semibold">{copy.preview}</h3>
+          <ul className="mt-1 grid gap-1 sm:grid-cols-2 sm:gap-x-4">
+            {Object.entries(preview.workbook.sourceSheets).map(([key, label]) => {
+              const rows = sheets[key as keyof Parsed['sheets']]
+              return rows && <li key={key} className="flex flex-wrap justify-between gap-x-2">
+                <span>{label}</span><span>{copy.count(rows.length)}</span>
+                {!rows.length && mode === 'replace' && <span className="w-full text-destructive">{copy.cleared}</span>}
+              </li>
+            })}
+          </ul>
+          {Object.keys(sheets).length < 8 && <p className="mt-2 text-muted-foreground">{copy.omitted}</p>}
+          {mode === 'replace' && sheets.activities && <p className="mt-2 text-destructive">{copy.unlink}</p>}
+          {preview.pictures.length > 0 && <p className="mt-2 font-medium">{copy.images(preview.pictures.length)}</p>}
+          {!workbookCanSubmit(mode, sheets, true) && <p className="mt-2 text-muted-foreground">{copy.errors.empty}</p>}
+          <label className="mt-1.5 flex min-h-11 cursor-pointer items-center gap-2 font-medium">
+            <input type="checkbox" className="size-4 shrink-0 accent-primary" checked={confirmed} disabled={saving || locked}
+              onChange={e => setConfirmed(e.target.checked)} />{copy.confirm}
           </label>
-        </>}
-        <DialogFooter>
-          <DialogClose asChild><Button type="button" variant="outline" disabled={saving}>{copy.cancel}</Button></DialogClose>
-          {reloadRequired
-            ? <Button type="button" onClick={() => window.location.reload()}>{copy.reloadTrip}</Button>
-            : <Button type="submit" disabled={saving || reading || !confirmed || !activities.length}>{copy.submit}</Button>}
+        </section>}
+        <DialogFooter className="sticky bottom-0 z-10 grid grid-cols-2 gap-2 rounded-lg bg-card pt-2">
+          <DialogClose asChild><Button type="button" variant="outline" className="min-h-11" disabled={saving}>{copy.cancel}</Button></DialogClose>
+          {locked ? <Button type="button" className="min-h-11" onClick={() => window.location.reload()}>{copy.reloadTrip}</Button>
+            : <Button type="submit" className="min-h-11" disabled={saving || reading || !ready}>{mode === 'replace' ? copy.submitReplace : copy.submitAppend}</Button>}
         </DialogFooter>
       </form>
     </DialogContent>

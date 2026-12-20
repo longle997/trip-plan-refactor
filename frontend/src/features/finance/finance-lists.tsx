@@ -1,3 +1,4 @@
+import { EntryAttachments } from '@/features/attachments/trip-attachments'
 import { Coins, Pencil, Trash2 } from 'lucide-react'
 import type { Expense, Trip } from '@/shared/lib/contracts'
 import { formatDate } from '@/shared/lib/dates'
@@ -33,7 +34,7 @@ export function ExpenseList({ trip, expenses, canEdit, c, locale, onEdit, onRemo
         <thead><tr>{[c.title, c.amount, c.payer, c.participants, c.date, c.notes, ...(canEdit ? [c.actions] : [])].map((label, index) =>
           <th key={label} scope="col" className={headClass + (index === 0 ? ' w-[23%]' : label === c.actions ? ' w-24 text-right' : '')}>{label}</th>)}</tr></thead>
         <tbody>{expenses.map(item => <tr key={item.id} className="last:[&>td]:border-b-0">
-          <td className={cellClass}><span className="font-semibold">{item.title}</span>{linkedTitle(item) && <small className="mt-1 block text-muted-foreground">{linkedTitle(item)}</small>}</td>
+          <td className={cellClass}><span className="font-semibold">{item.title}</span><div><EntryAttachments targetId={item.id} title={item.title} receipt /></div>{linkedTitle(item) && <small className="mt-1 block text-muted-foreground">{linkedTitle(item)}</small>}</td>
           <td className={cellClass + ' font-bold tabular-nums'}>{formatVnd(item.amount, locale)}</td>
           <td className={cellClass}>{item.payerName}</td>
           <td className={cellClass}>{participants(item)}</td>
@@ -50,6 +51,7 @@ export function ExpenseList({ trip, expenses, canEdit, c, locale, onEdit, onRemo
           <div className="flex min-w-0 items-start gap-2"><Coins aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary" /><h4 className="min-w-0 font-bold wrap-anywhere">{item.title}</h4></div>
           <span className="min-w-0 text-right text-sm font-bold text-primary tabular-nums wrap-anywhere">{formatVnd(item.amount, locale)}</span>
         </div>
+        <EntryAttachments targetId={item.id} title={item.title} receipt />
         <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
           <div className="min-w-0"><dt className="text-xs text-muted-foreground">{c.payer}</dt><dd className="wrap-anywhere">{item.payerName}</dd></div>
           <div className="min-w-0"><dt className="text-xs text-muted-foreground">{c.participants}</dt><dd className="wrap-anywhere">{participants(item)}</dd></div>

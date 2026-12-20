@@ -7,7 +7,7 @@ from psycopg.errors import RaiseException
 
 from pg_fixture import create_schema
 from tripplan.main import create_app
-from tripplan.migrate import migrate, status
+from tripplan.migrate import VERSIONS, migrate, status
 from tripplan.models.collaboration import Principal
 from tripplan.repositories.database import PostgresDatabase
 
@@ -191,7 +191,7 @@ class PollTests(TestCase):
         self.vote(poll, "owner").raise_for_status()
         with self.assertRaisesRegex(RaiseException, "saved polls"):
             migrate(PostgresDatabase(self.dsn), 11)
-        self.assertEqual(status(PostgresDatabase(self.dsn))[-1], 12)
+        self.assertEqual(status(PostgresDatabase(self.dsn))[-1], VERSIONS[-1])
         self.assertTrue(self.read()["polls"][0]["completed"])
 
     def test_legacy_navigation_appends_polls_without_disturbing_custom_or_saved_order(self):

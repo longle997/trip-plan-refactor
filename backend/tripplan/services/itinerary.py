@@ -5,6 +5,8 @@ from ..models.finance import ContributionEdit, ExpenseEdit, FundEdit
 from ..models.itinerary import Activity, ActivityDraft, ActivityEdit, DayEdit, ItineraryColumnsEdit, ItineraryImport, ItineraryPreferences, Trip, TripAccess, TripDraft, TripSummary
 from ..models.itinerary import MemberEdit, SectionsEdit
 from ..models.navigation import Member
+from ..models.workbook import WorkbookImport
+from .attachments import prepare_workbook_attachments
 from ..models.polls import BallotCast, PollEdit
 from ..models.workspace import BuiltinColumnKind, CustomSection, CustomSectionEdit, EntryEdit, SectionEntry
 from ..repositories.collaboration import AccessDenied, EditorRole
@@ -174,6 +176,9 @@ class ItineraryService:
         assert digest is not None
         self.repository.replace_share_digest(trip_id, digest, actor)
         return key
+
+    def import_workbook(self, trip_id: UUID, draft: WorkbookImport, actor: UUID) -> None:
+        self.repository.import_workbook(trip_id, actor, draft, prepare_workbook_attachments)
 
     def import_activities(self, trip_id: UUID, draft: ItineraryImport, actor: UUID) -> Trip:
         activities = [
