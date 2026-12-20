@@ -1,3 +1,4 @@
+import { EntryAttachments } from '@/features/attachments/trip-attachments'
 import { Banknote, Clock3, MapPin } from 'lucide-react'
 import type { SectionEntry } from '@/shared/lib/contracts'
 import { useLanguage } from '@/shared/lib/i18n'
@@ -39,6 +40,7 @@ export function FavoriteCards({ rows, kind, editable, edit }: {
         </div> : fee && <div className="flex items-center gap-1.5 rounded-md border border-border-subtle bg-muted px-2 py-2 text-sm font-semibold">
           <Banknote className="size-4" aria-hidden="true" />{amount(fee)}
         </div>}
+        {food && <EntryAttachments targetId={row.id} title={title(row)} />}
         {location && <div className="border-t border-border-subtle pt-2">{map(location)}</div>}
       </li>
     })}

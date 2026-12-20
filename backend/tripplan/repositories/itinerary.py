@@ -1,4 +1,4 @@
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import date
 from hmac import compare_digest
 from typing import Protocol
@@ -11,9 +11,12 @@ from psycopg.types.json import Jsonb
 from ..models.itinerary import Activity, Day, ImportMode, ItineraryColumn, ItineraryColumnsEdit, ItineraryMode, ItineraryPreferences, TripAccess, TripSummary
 from ..models.finance import ContributionEdit, ExpenseEdit, FundEdit
 from ..models.navigation import Member, Section
+from ..models.attachments import AttachmentError, PreparedAttachment, WorkbookAttachmentInput
+from ..models.workbook import WorkbookImport
 from ..models.polls import BallotCast, Poll, PollEdit
 from ..models.workspace import BuiltinColumnKind, CustomSection, SectionData, SectionEntry
 from ..utils.calendar import inclusive_dates
+from .attachments import write_workbook_attachments
 from .collaboration import AccessDenied, EditorRole, lock_for, role_for
 from .database import PostgresDatabase
 from .finance import (
@@ -22,6 +25,7 @@ from .finance import (
 from .itinerary_columns import check_values, load_columns, replace_columns
 from .navigation import default_expense_position, insert_member, load_members, load_sections, reconcile_sections, remove_member, save_sections, update_member
 from .polls import cast_ballot, load_polls, remove_poll, reset_ballot, write_poll
+from .workbook import WorkbookImportError, apply_workbook
 from .workspace import custom_sections, load_section_data, remove_entry, write_builtin_columns, write_custom_section, write_entry
 
 
@@ -42,6 +46,10 @@ Snapshot = tuple[TripSummary, int, list[Day], ItineraryMode, list[ItineraryColum
 
 
 class ItineraryRepository(Protocol):
+    def import_workbook(
+        self, trip_id: UUID, actor: UUID, draft: WorkbookImport,
+        prepare_attachments: Callable[[Sequence[WorkbookAttachmentInput]], list[PreparedAttachment]],
+    ) -> None: ...
     def save_poll(self, trip: UUID, actor: UUID, poll: UUID, draft: PollEdit, *, edit: bool) -> bool: ...
     def delete_poll(self, trip: UUID, actor: UUID, poll: UUID, revision: int) -> bool: ...
     def cast_poll_ballot(self, trip: UUID, actor: UUID, poll: UUID, draft: BallotCast) -> bool: ...
@@ -190,8 +198,11 @@ class PostgresItineraryRepository:
         )
 
     @staticmethod
-    def _bump(conn: Connection[DictRow], trip_id: UUID) -> None:
-        conn.execute("UPDATE trips SET revision = revision + 1 WHERE id = %s", (trip_id,))
+    def _bump(conn: Connection[DictRow], trip_id: UUID, *, settlement_started: bool = False) -> None:
+        if settlement_started:
+            conn.execute("UPDATE trips SET revision = revision + 1, settlement_started = TRUE WHERE id = %s", (trip_id,))
+        else:
+            conn.execute("UPDATE trips SET revision = revision + 1 WHERE id = %s", (trip_id,))
 
     @staticmethod
     def _lock_revision(
@@ -275,7 +286,7 @@ class PostgresItineraryRepository:
             self._lock_revision(conn, trip, actor, draft.expected_revision)
             if not write_expense(conn, trip, expense, draft, edit=edit):
                 return False
-            self._bump(conn, trip)
+            self._bump(conn, trip, settlement_started=True)
             return True
 
     def delete_expense(self, trip: UUID, actor: UUID, expense: UUID, revision: int) -> bool:
@@ -299,7 +310,7 @@ class PostgresItineraryRepository:
             self._lock_revision(conn, trip, actor, draft.expected_revision)
             if not write_contribution(conn, trip, contribution, draft, edit=edit):
                 return False
-            self._bump(conn, trip)
+            self._bump(conn, trip, settlement_started=True)
             return True
 
     def delete_contribution(self, trip: UUID, actor: UUID, contribution: UUID, revision: int) -> bool:
@@ -452,6 +463,20 @@ class PostgresItineraryRepository:
                 "INSERT INTO share_links (trip_id, digest) VALUES (%s, %s) "
                 "ON CONFLICT (trip_id) DO UPDATE SET digest = excluded.digest", (trip_id, digest),
             )
+
+    def import_workbook(
+        self, trip_id: UUID, actor: UUID, draft: WorkbookImport,
+        prepare_attachments: Callable[[Sequence[WorkbookAttachmentInput]], list[PreparedAttachment]],
+    ) -> None:
+        with self.db.connect() as conn:
+            self._lock_revision(conn, trip_id, actor, draft.expected_revision)
+            try:
+                prepared = prepare_attachments(draft.attachments)
+                targets = apply_workbook(conn, trip_id, draft)
+                write_workbook_attachments(conn, trip_id, prepared, targets)
+            except AttachmentError as error:
+                raise WorkbookImportError(error.sheet, error.row, str(error), code=error.code) from None
+            self._bump(conn, trip_id)
 
     def import_activities(
         self, trip_id: UUID, mode: ImportMode, days: list[tuple[date, list[Activity]]],

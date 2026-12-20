@@ -134,3 +134,19 @@ export interface Poll extends PollDraft {
   optionsLocked: boolean
   myMemberId: string | null
 }
+
+export interface TripAttachment {
+  id: string
+  sheet: 'hotels' | 'foodPlaces' | 'expenses'
+  entryId?: string | null
+  expenseId?: string | null
+  mimeType: 'image/png' | 'image/jpeg'
+  sizeBytes: number
+}
+
+export interface WorkbookAttachmentUpload {
+  sheet: TripAttachment['sheet']
+  row: number
+  mimeType: TripAttachment['mimeType']
+  dataBase64: string
+}

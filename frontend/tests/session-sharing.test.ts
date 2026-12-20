@@ -107,3 +107,19 @@ test('column settings bind deletion to explicit IDs and the snapshot revision', 
     ['/api/trips/trip/columns', 'PUT', { columns: [], confirmRemovedIds: ['removed'], expectedRevision: 11 }],
   ])
 })
+
+test('protected attachment reads use the matching trip path and never put a view key in the URL', async t => {
+  const calls: [string, RequestInit | undefined][] = []
+  t.mock.method(globalThis, 'fetch', async (input: string, options?: RequestInit) => {
+    calls.push([input, options])
+    return input.endsWith('/attachments') ? Response.json([]) :
+      new Response('fixture', { headers: { 'Content-Type': 'image/png' } })
+  })
+  await tripApi.listAttachments('my trip', undefined, 'private')
+  assert.equal((await tripApi.readAttachment('my trip', 'an image', 'image/png', undefined, 'private')).type, 'image/png')
+  assert.deepEqual(calls.map(([url, options]) => [url, new Headers(options?.headers).get('X-Trip-View-Key'),
+    options?.referrerPolicy, options?.cache]), [
+    ['/api/trips/my%20trip/attachments', 'private', 'no-referrer', 'no-store'],
+    ['/api/trips/my%20trip/attachments/an%20image', 'private', 'no-referrer', 'no-store'],
+  ])
+})

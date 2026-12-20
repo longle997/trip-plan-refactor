@@ -1,3 +1,4 @@
+import { TripAttachmentScope } from '@/features/attachments/trip-attachments'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Columns3, Clock3, Plus, Settings2, Sunrise } from 'lucide-react'
 import { tripApi } from '@/shared/lib/api'
@@ -27,8 +28,9 @@ import { PollPanel } from '@/features/polls/poll-panel'
 import { FinancePanel } from '@/features/finance/finance-panel'
 import { CustomTitleEditor, SectionPanel } from '@/features/trip-sections/section-panel'
 
-function Workspace({ trip, save, saveDay, deleteDay, deleteActivity, saveSettings, saveColumns, onImported, saveMember, deleteMember, saveSections }: {
+function Workspace({ trip, viewKey, save, saveDay, deleteDay, deleteActivity, saveSettings, saveColumns, onImported, saveMember, deleteMember, saveSections }: {
   trip: Trip
+  viewKey?: string
   save: (editor: ActivityEditor, draft: ActivityDraft) => Promise<void>
   saveDay: (editor: DayEditor, date: string | null) => Promise<Trip>
   deleteDay: (editor: DayEditor) => Promise<void>
@@ -118,10 +120,12 @@ function Workspace({ trip, save, saveDay, deleteDay, deleteActivity, saveSetting
       <TripHeading trip={trip} manage={canEdit ? openSections : undefined} />
       <main ref={content} className="px-2.5 pt-6 pb-[calc(var(--workspace-dock-height)+5rem+env(safe-area-inset-bottom))] sm:px-6 md:pb-20 lg:pb-10 lg:px-7">
         <div data-workspace-panel hidden={active !== 'members'}><Members trip={trip} save={saveMember} remove={deleteMember} /></div>
-        {active === 'expenses' && <div data-workspace-panel><FinancePanel trip={trip} updated={onImported} /></div>}
+        {active === 'expenses' && <div data-workspace-panel><TripAttachmentScope tripId={trip.id} revision={trip.revision} viewKey={viewKey}><FinancePanel trip={trip} updated={onImported} /></TripAttachmentScope></div>}
         {active === 'polls' && <div data-workspace-panel><PollPanel trip={trip} updated={onImported} /></div>}
         {active !== 'itinerary' && active !== 'members' && active !== 'expenses' && active !== 'polls' && <div data-workspace-panel>
-          <SectionPanel key={active} active={active} trip={trip} updated={onImported} />
+          {active === 'lodging' || active === 'favorites'
+            ? <TripAttachmentScope tripId={trip.id} revision={trip.revision} viewKey={viewKey}><SectionPanel key={active} active={active} trip={trip} updated={onImported} /></TripAttachmentScope>
+            : <SectionPanel key={active} active={active} trip={trip} updated={onImported} />}
         </div>}
         <div data-workspace-panel hidden={active !== 'itinerary'}>
         <Card className="gap-0 overflow-hidden rounded-2xl border-border-subtle py-0">
@@ -132,7 +136,7 @@ function Workspace({ trip, save, saveDay, deleteDay, deleteActivity, saveSetting
                 <p className="mt-1 text-sm text-muted-foreground">{t('dailyDescription')}</p>
               </div>
               {canEdit && activityDay && <div className="fixed inset-x-0 bottom-[calc(var(--workspace-dock-height)+env(safe-area-inset-bottom))] z-10 flex flex-wrap items-center justify-end gap-2 border-t border-border bg-background px-3 py-2 md:static md:border-0 md:bg-transparent md:p-0">
-                <ExcelImportDialog tripId={trip.id} days={trip.days} revision={trip.revision} onImported={onImported} />
+                <ExcelImportDialog tripId={trip.id} revision={trip.revision} onImported={onImported} />
                 <Button className="min-h-11 flex-1 font-bold md:flex-none"
                   onClick={event => openEditor({ dayId: activityDay.id, date: activityDay.date }, event.currentTarget)}><Plus /> {t('addActivity')}</Button>
               </div>}
@@ -294,7 +298,7 @@ function ItineraryResource({ id, viewKey, signedIn, sessionLoading }: {
   }
 
   const ready = state.status === 'ready' && (state.data.access === 'viewer' || signedIn)
-  if (ready) return <Workspace trip={state.data} save={save} saveDay={saveDay}
+  if (ready) return <Workspace trip={state.data} viewKey={viewKey} save={save} saveDay={saveDay}
     deleteDay={deleteDay} deleteActivity={deleteActivity} saveSettings={saveSettings} saveColumns={saveColumns} onImported={accept}
     saveMember={saveMember} deleteMember={deleteMember} saveSections={saveSections} />
   return <main className="mx-auto grid max-w-3xl gap-6 px-4 py-6">

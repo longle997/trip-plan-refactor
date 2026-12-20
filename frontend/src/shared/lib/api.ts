@@ -1,18 +1,20 @@
 import { authHeaders } from "../../features/session/supabase.ts"
-import type { Activity, ActivityDraft, EditorGrant, ExpenseDraft, ContributionDraft, ItineraryColumnsEdit, Member, MemberDraft, WorkspaceSection, SectionEntryDraft, BuiltinColumnKind, ItineraryColumn, Trip, PollDraft, TripDraft, TripPreferences, TripSummary } from './contracts'
+import type { TripAttachment, WorkbookAttachmentUpload, Activity, ActivityDraft, EditorGrant, ExpenseDraft, ContributionDraft, ItineraryColumnsEdit, Member, MemberDraft, WorkspaceSection, SectionEntryDraft, BuiltinColumnKind, ItineraryColumn, Trip, PollDraft, TripDraft, TripPreferences, TripSummary } from './contracts'
 
 export class ApiError extends Error {
   readonly status: number
-  constructor(status: number) {
+  readonly detail?: unknown
+  constructor(status: number, detail?: unknown) {
     super('TripPlan API request failed')
     this.name = 'ApiError'
     this.status = status
+    this.detail = detail
   }
 }
 
-async function request<T>(path: string, options?: RequestInit): Promise<T> {
+async function requestResponse(path: string, options?: RequestInit, accept = 'application/json'): Promise<Response> {
   const headers = new Headers(options?.headers)
-  headers.set('Accept', 'application/json')
+  headers.set('Accept', accept)
   await authHeaders(headers)
   if (options?.body) headers.set('Content-Type', 'application/json')
   const response = await fetch('/api' + path, {
@@ -22,7 +24,16 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
     ...options,
     headers,
   })
-  if (!response.ok) throw new ApiError(response.status)
+  if (!response.ok) {
+    const payload = path.endsWith('/workbook-import') && response.status === 422
+      ? await response.json().catch(() => undefined) : undefined
+    throw new ApiError(response.status, payload?.detail)
+  }
+  return response
+}
+
+async function request<T>(path: string, options?: RequestInit): Promise<T> {
+  const response = await requestResponse(path, options)
   if (response.status === 204) return undefined as T
   return (await response.json()) as T
 }
@@ -170,6 +181,30 @@ export const tripApi = {
   deleteActivity(tripId: string, dayId: string, activityId: string, expectedRevision: number) {
     return request<void>(activityPath(tripId, dayId) + '/' + encodeURIComponent(activityId), {
       method: 'DELETE', body: JSON.stringify({ expectedRevision, confirm: true }),
+    })
+  },
+  listAttachments(tripId: string, signal?: AbortSignal, viewKey?: string) {
+    return request<TripAttachment[]>('/trips/' + encodeURIComponent(tripId) + '/attachments', {
+      signal, headers: viewKey ? { 'X-Trip-View-Key': viewKey } : undefined,
+    })
+  },
+  async readAttachment(tripId: string, attachmentId: string, mimeType: TripAttachment['mimeType'], signal?: AbortSignal, viewKey?: string) {
+    const response = await requestResponse('/trips/' + encodeURIComponent(tripId) + '/attachments/' + encodeURIComponent(attachmentId), {
+      signal, headers: viewKey ? { 'X-Trip-View-Key': viewKey } : undefined,
+    }, mimeType)
+    if (!['image/png', 'image/jpeg'].includes(mimeType) || response.headers.get('Content-Type') !== mimeType) {
+      throw new Error('Unexpected attachment media type')
+    }
+    return response.blob()
+  },
+  importWorkbook(tripId: string, payload: {
+    mode: 'append' | 'replace'
+    expectedRevision: number
+    sheets: Partial<Record<string, readonly unknown[]>>
+    attachments?: WorkbookAttachmentUpload[]
+  }) {
+    return request<Trip>('/trips/' + encodeURIComponent(tripId) + '/workbook-import', {
+      method: 'POST', body: JSON.stringify(payload),
     })
   },
   importItinerary(tripId: string, payload: unknown) {

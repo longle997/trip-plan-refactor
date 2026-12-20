@@ -26,6 +26,7 @@ class MigrationTests(TestCase):
         self.assertEqual(migrate(db, 9), tuple(range(1, 10)))
         self.assertEqual(migrate(db, 10), tuple(range(1, 11)))
         self.assertEqual(migrate(db, 11), tuple(range(1, 12)))
+        self.assertEqual(migrate(db, 12), tuple(range(1, 13)))
         self.assertEqual(migrate(db, VERSIONS[-1]), VERSIONS)
         require_current(db)
         with db.connect() as conn:

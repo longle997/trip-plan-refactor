@@ -1,3 +1,4 @@
+import { EntryAttachments } from '@/features/attachments/trip-attachments'
 import { BedDouble, CarFront, Clock3, MapPin, Phone, UserRound } from 'lucide-react'
 import type { EntryKind, SectionEntry } from '@/shared/lib/contracts'
 import { useLanguage } from '@/shared/lib/i18n'
@@ -58,7 +59,7 @@ export function SectionRows({ rows, fields, kind, editable, edit }: {
         <tbody>{rows.map((row, index) => <tr key={row.id} className="border-t border-border-subtle bg-card">
           {numbered && <td className="px-2 py-2.5 align-middle text-muted-foreground">{index + 1}</td>}
           {tableFields.map(field => field.key === 'name'
-            ? <th key={field.key} scope="row" className="min-w-32 max-w-60 px-2 py-2.5 text-sm font-semibold wrap-break-word md:px-3">{title(row)}</th>
+            ? <th key={field.key} scope="row" className="min-w-32 max-w-60 px-2 py-2.5 text-sm font-semibold wrap-break-word md:px-3">{title(row)}{numbered && <EntryAttachments targetId={row.id} title={title(row)} />}</th>
             : <td key={field.key} className="max-w-56 px-2 py-2.5 align-middle wrap-break-word md:px-3">{cell(row, field)}</td>)}
           {editable && <td className="px-2 py-1.5 align-middle"><RowActions row={row} edit={edit} /></td>}
         </tr>)}</tbody>
@@ -68,6 +69,7 @@ export function SectionRows({ rows, fields, kind, editable, edit }: {
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h3 className="text-sm font-bold wrap-break-word text-primary">{title(row)}</h3>
+          {numbered && <EntryAttachments targetId={row.id} title={title(row)} />}
           {kind === 'ride' && row.values.mode && byKey.has('mode') &&
             <span className="mt-1 inline-flex rounded-full bg-secondary px-2 py-0.5 text-xs font-semibold text-primary">{value(row, byKey.get('mode')!)}</span>}
         </div>

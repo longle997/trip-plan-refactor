@@ -2,6 +2,7 @@ import { inflateSync } from 'fflate'
 import type { CellValue, Sheet } from 'read-excel-file/browser'
 import type { ActivityDraft, TripDay } from '../../shared/lib/contracts.ts'
 import { parseDate } from '../../shared/lib/dates.ts'
+import { decodeWorkbookXml, limitWorksheetAddresses } from './workbook-xml.ts'
 
 export const MAX_WORKBOOK_BYTES = 5 * 1024 * 1024
 export const MAX_ACTIVITY_ROWS = 1000
@@ -70,9 +71,11 @@ export function makeItineraryTemplate(language: TemplateLanguage) {
 
 // XLSX is a ZIP. Apply a central-directory size/member preflight before passing
 // bytes to the XLSX dependency, and refuse unsupported embedded media.
-export function validateWorkbookContainer(bytes: Uint8Array): void {
+export function validateWorkbookContainer(bytes: Uint8Array, options: {
+  maxBytes?: number; allowImages?: boolean; maxRows?: number; maxColumns?: number
+} = {}): void {
   const badContainer = () => new ExcelWorkbookError('file')
-  if (bytes.length < 22 || bytes.length > MAX_WORKBOOK_BYTES) throw badContainer()
+  if (bytes.length < 22 || bytes.length > (options.maxBytes ?? MAX_WORKBOOK_BYTES)) throw badContainer()
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   const u16 = (at: number) => view.getUint16(at, true)
   const u32 = (at: number) => view.getUint32(at, true)
@@ -105,7 +108,11 @@ export function validateWorkbookContainer(bytes: Uint8Array): void {
     if (!member || members.has(member)) throw badContainer()
     members.add(member)
     if (member === 'xl/workbook.xml') hasWorkbook = true
-    if (/^xl\/(drawings|media|embeddings|charts)\//.test(member)) throw new ExcelWorkbookError('media')
+    if (/^xl\/(drawings|media|embeddings|charts)\//.test(member) && !(member.endsWith('/') && unpacked === 0)) {
+      const supportedPart = /^xl\/drawings\/(?:[a-z0-9_.-]+\.xml|_rels\/[a-z0-9_.-]+\.xml\.rels)$/.test(member)
+        || /^xl\/media\/[a-z0-9_.-]+\.(?:png|jpe?g)$/.test(member)
+      if (!options.allowImages || !supportedPart) throw new ExcelWorkbookError('media')
+    }
     if (/^xl\/worksheets\/[^/]+\.xml$/.test(member)) {
       // The cell reader omits formula/error cells with no cached value.
       // Detect these in raw sheet XML before treating unsupported tabs as blank.
@@ -115,9 +122,11 @@ export function validateWorkbookContainer(bytes: Uint8Array): void {
       try { xmlBytes = compression === 0 ? raw : inflateSync(raw, { out: new Uint8Array(unpacked) }) }
       catch { throw badContainer() }
       if (xmlBytes.length !== unpacked) throw badContainer()
-      const encoding = xmlBytes[0] === 0xff && xmlBytes[1] === 0xfe ? 'utf-16le'
-        : xmlBytes[0] === 0xfe && xmlBytes[1] === 0xff ? 'utf-16be' : 'utf-8'
-      const xml = new TextDecoder(encoding).decode(xmlBytes)
+      let xml: string
+      try {
+        xml = decodeWorkbookXml(xmlBytes)
+        if (options.maxRows && options.maxColumns) limitWorksheetAddresses(xml, options.maxRows, options.maxColumns)
+      } catch { throw badContainer() }
       const markup = xml.replace(/<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>/g, '')
       if (/<(?:[\w.-]+:)?f(?=[\s/>])|<(?:[\w.-]+:)?c\s[^>]*\bt\s*=\s*["']e["']/i.test(markup)) {
         throw new ExcelWorkbookError('formula')
