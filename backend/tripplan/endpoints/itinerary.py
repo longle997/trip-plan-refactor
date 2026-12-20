@@ -10,6 +10,7 @@ from ..models.itinerary import (
     AccessibleTrip, Activity, ActivityDraft, ActivityEdit, ConfirmDelete, DayEdit, ItineraryColumnsEdit, ItineraryImport, ItineraryPreferences, Trip, TripAccess, TripDraft, TripSummary,
 )
 from ..models.session import ShareLink
+from ..models.workspace import BuiltinColumnKind, CustomSectionEdit, EntryEdit
 from ..services.collaboration import CollaborationService
 from ..services.itinerary import ItineraryService
 from ..utils.calendar import IsoDate
@@ -82,6 +83,49 @@ def update_sections(trip_id: UUID, body: SectionsEdit, service: Service, user: S
     service.update_sections(trip_id, user.id, body)
     role, trip = service.accessible(trip_id, user.id, None)
     return describe_access(trip, role)
+
+
+def workspace_snapshot(trip_id: UUID, service: Service, user: SignedIn) -> AccessibleTrip:
+    role, trip = service.accessible(trip_id, user.id, None)
+    return describe_access(trip, role)
+
+
+@router.post("/trips/{trip_id}/section-entries", status_code=201)
+def add_section_entry(trip_id: UUID, body: EntryEdit, service: Service, user: SignedIn) -> AccessibleTrip:
+    service.save_section_entry(trip_id, user.id, body)
+    return workspace_snapshot(trip_id, service, user)
+
+
+@router.put("/trips/{trip_id}/section-entries/{entry_id}")
+def edit_section_entry(trip_id: UUID, entry_id: UUID, body: EntryEdit, service: Service, user: SignedIn) -> AccessibleTrip:
+    service.save_section_entry(trip_id, user.id, body, entry_id)
+    return workspace_snapshot(trip_id, service, user)
+
+
+@router.delete("/trips/{trip_id}/section-entries/{entry_id}")
+def delete_section_entry(trip_id: UUID, entry_id: UUID, body: ConfirmDelete, service: Service, user: SignedIn) -> AccessibleTrip:
+    service.delete_section_entry(trip_id, user.id, body.expected_revision, entry_id)
+    return workspace_snapshot(trip_id, service, user)
+
+
+@router.post("/trips/{trip_id}/custom-sections", status_code=201)
+def add_custom_section(trip_id: UUID, body: CustomSectionEdit, service: Service, user: SignedIn) -> AccessibleTrip:
+    service.save_custom_section(trip_id, user.id, body)
+    return workspace_snapshot(trip_id, service, user)
+
+
+@router.put("/trips/{trip_id}/custom-sections/{section_id}")
+def edit_custom_section(trip_id: UUID, section_id: UUID, body: CustomSectionEdit, service: Service, user: SignedIn) -> AccessibleTrip:
+    service.save_custom_section(trip_id, user.id, body, section_id)
+    return workspace_snapshot(trip_id, service, user)
+
+
+@router.put("/trips/{trip_id}/section-columns/{kind}")
+def update_section_columns(
+    trip_id: UUID, kind: BuiltinColumnKind, body: ItineraryColumnsEdit, service: Service, user: SignedIn,
+) -> AccessibleTrip:
+    service.update_section_columns(trip_id, user.id, kind, body)
+    return workspace_snapshot(trip_id, service, user)
 
 
 @router.put("/trips/{trip_id}/columns")

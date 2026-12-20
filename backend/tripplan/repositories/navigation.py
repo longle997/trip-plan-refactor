@@ -5,6 +5,7 @@ from psycopg.rows import DictRow
 from psycopg.types.json import Jsonb
 
 from ..models.navigation import Member, Section, default_sections
+from ..models.workspace_values import InvalidWorkspace
 
 
 def load_members(conn: Connection[DictRow], trip_id: UUID, *, include_contacts: bool) -> list[Member]:
@@ -36,8 +37,26 @@ def remove_member(conn: Connection[DictRow], trip_id: UUID, member_id: UUID) -> 
     ).rowcount == 1
 
 
-def load_sections(raw: list[dict] | None) -> list[Section]:
-    return default_sections() if raw is None else [Section.model_validate(item) for item in raw]
+def load_sections(raw: list[dict] | None, custom_ids: list[UUID]) -> list[Section]:
+    available = [*default_sections(), *(Section(id=str(item), visible=True) for item in custom_ids)]
+    if raw is None:
+        return available
+    known = {section.id for section in available}
+    saved = [Section.model_validate(item) for item in raw if item["id"] in known]
+    included = {section.id for section in saved}
+    return saved + [section for section in available if section.id not in included]
+
+
+def reconcile_sections(current: list[Section], requested: list[Section]) -> list[Section]:
+    requested_ids = {item.id for item in requested}
+    if requested_ids == {item.id for item in current}:
+        return requested
+    legacy_ids = {"itinerary", "members"}
+    if requested_ids != legacy_ids:
+        raise InvalidWorkspace("Provide all current workspace section IDs.")
+    # Old clients can reorder their two tabs without disturbing other saved tabs.
+    legacy_items = iter(requested)
+    return [next(legacy_items) if item.id in legacy_ids else item for item in current]
 
 
 def save_sections(conn: Connection[DictRow], trip_id: UUID, sections: list[Section]) -> None:

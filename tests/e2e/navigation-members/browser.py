@@ -81,7 +81,7 @@ def check(playwright, browser, profile, width, height, locale, labels):
     page.reload()
     expect(link).to_have_attribute("aria-current", "page")
     settled = api.get(endpoint).json()
-    assert settled["sections"] == [{"id": "members", "visible": True}, {"id": "itinerary", "visible": False}]
+    assert settled["sections"][:2] == [{"id": "members", "visible": True}, {"id": "itinerary", "visible": False}]
     assert [day["activities"][0]["title"] for day in settled["days"]] == ["Cầu Đất", "Datanla", "Xuân Hương", "Tuyền Lâm"]
     key = api.post(endpoint + "/share-link").json()["key"]
     viewer = browser.new_context(viewport={"width": width, "height": height}, locale=locale)

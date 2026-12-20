@@ -10,11 +10,13 @@ from psycopg.types.json import Jsonb
 
 from ..models.itinerary import Activity, Day, ImportMode, ItineraryColumn, ItineraryColumnsEdit, ItineraryMode, ItineraryPreferences, TripAccess, TripSummary
 from ..models.navigation import Member, Section
+from ..models.workspace import BuiltinColumnKind, CustomSection, SectionData, SectionEntry
 from ..utils.calendar import inclusive_dates
 from .collaboration import AccessDenied, EditorRole, lock_for, role_for
 from .database import PostgresDatabase
 from .itinerary_columns import check_values, load_columns, replace_columns
-from .navigation import insert_member, load_members, load_sections, remove_member, save_sections, update_member
+from .navigation import insert_member, load_members, load_sections, reconcile_sections, remove_member, save_sections, update_member
+from .workspace import custom_sections, load_section_data, remove_entry, write_builtin_columns, write_custom_section, write_entry
 
 
 class RevisionConflict(Exception):
@@ -30,10 +32,14 @@ class InvalidDay(Exception):
 
 
 DayKey = date | UUID
-Snapshot = tuple[TripSummary, int, list[Day], ItineraryMode, list[ItineraryColumn], list[Member], list[Section]]
+Snapshot = tuple[TripSummary, int, list[Day], ItineraryMode, list[ItineraryColumn], list[Member], list[Section], SectionData]
 
 
 class ItineraryRepository(Protocol):
+    def update_section_columns(self, trip_id: UUID, actor: UUID, kind: BuiltinColumnKind, draft: ItineraryColumnsEdit) -> None: ...
+    def save_section_entry(self, trip_id: UUID, actor: UUID, revision: int, entry: SectionEntry, *, edit: bool) -> bool: ...
+    def delete_section_entry(self, trip_id: UUID, actor: UUID, revision: int, entry_id: UUID) -> bool: ...
+    def save_custom_section(self, trip_id: UUID, actor: UUID, revision: int, section: CustomSection, confirmed: list[UUID], *, edit: bool) -> bool: ...
     def save_member(self, trip_id: UUID, actor: UUID, revision: int, member: Member, *, edit: bool) -> bool: ...
     def delete_member(self, trip_id: UUID, actor: UUID, revision: int, member_id: UUID) -> bool: ...
     def update_sections(self, trip_id: UUID, actor: UUID, revision: int, sections: list[Section]) -> None: ...
@@ -136,10 +142,13 @@ class PostgresItineraryRepository:
         for row in rows:
             day_id = row.pop("day_id")
             days[day_id].activities.append(Activity.model_validate(row))
+        data = load_section_data(conn, trip_id, include_contacts=include_contacts)
         return (
             TripSummary.model_validate(trip), trip["revision"], list(days.values()), trip["itinerary_mode"],
             [ItineraryColumn.model_validate(item) for item in trip["itinerary_columns"]],
-            load_members(conn, trip_id, include_contacts=include_contacts), load_sections(trip["workspace_sections"]),
+            load_members(conn, trip_id, include_contacts=include_contacts),
+            load_sections(trip["workspace_sections"], [section.id for section in data.custom_sections]),
+            data,
         )
 
     @staticmethod
@@ -194,7 +203,45 @@ class PostgresItineraryRepository:
     def update_sections(self, trip_id: UUID, actor: UUID, revision: int, sections: list[Section]) -> None:
         with self.db.connect() as conn:
             self._lock_revision(conn, trip_id, actor, revision)
-            save_sections(conn, trip_id, sections)
+            raw = conn.execute("SELECT workspace_sections FROM trips WHERE id = %s", (trip_id,)).fetchone()
+            current = load_sections(raw["workspace_sections"], [item.id for item in custom_sections(conn, trip_id)])
+            save_sections(conn, trip_id, reconcile_sections(current, sections))
+            self._bump(conn, trip_id)
+
+    def save_section_entry(
+        self, trip_id: UUID, actor: UUID, revision: int, entry: SectionEntry, *, edit: bool,
+    ) -> bool:
+        with self.db.connect() as conn:
+            self._lock_revision(conn, trip_id, actor, revision)
+            saved = write_entry(conn, trip_id, entry, edit=edit)
+            if saved:
+                self._bump(conn, trip_id)
+            return saved
+
+    def delete_section_entry(self, trip_id: UUID, actor: UUID, revision: int, entry_id: UUID) -> bool:
+        with self.db.connect() as conn:
+            self._lock_revision(conn, trip_id, actor, revision)
+            removed = remove_entry(conn, trip_id, entry_id)
+            if removed:
+                self._bump(conn, trip_id)
+            return removed
+
+    def save_custom_section(
+        self, trip_id: UUID, actor: UUID, revision: int, section: CustomSection, confirmed: list[UUID], *, edit: bool,
+    ) -> bool:
+        with self.db.connect() as conn:
+            self._lock_revision(conn, trip_id, actor, revision)
+            saved = write_custom_section(conn, trip_id, section, confirmed, edit=edit)
+            if saved:
+                self._bump(conn, trip_id)
+            return saved
+
+    def update_section_columns(
+        self, trip_id: UUID, actor: UUID, kind: BuiltinColumnKind, draft: ItineraryColumnsEdit,
+    ) -> None:
+        with self.db.connect() as conn:
+            self._lock_revision(conn, trip_id, actor, draft.expected_revision)
+            write_builtin_columns(conn, trip_id, kind, draft.columns, draft.confirm_removed_ids)
             self._bump(conn, trip_id)
 
     def update_preferences(self, trip_id: UUID, actor: UUID, draft: ItineraryPreferences) -> None:

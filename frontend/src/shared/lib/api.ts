@@ -1,5 +1,5 @@
 import { authHeaders } from "../../features/session/supabase.ts"
-import type { Activity, ActivityDraft, EditorGrant, ItineraryColumnsEdit, Member, MemberDraft, WorkspaceSection, Trip, TripDraft, TripPreferences, TripSummary } from './contracts'
+import type { Activity, ActivityDraft, EditorGrant, ItineraryColumnsEdit, Member, MemberDraft, WorkspaceSection, SectionEntryDraft, BuiltinColumnKind, ItineraryColumn, Trip, TripDraft, TripPreferences, TripSummary } from './contracts'
 
 export class ApiError extends Error {
   readonly status: number
@@ -54,6 +54,28 @@ export const tripApi = {
     return request<{ key: string }>('/trips/' + encodeURIComponent(id) + '/share-link', { method: 'POST' })
   },
   create(draft: TripDraft) { return request<Trip>('/trips', { method: 'POST', body: JSON.stringify(draft) }) },
+  saveSectionEntry(tripId: string, draft: SectionEntryDraft, expectedRevision: number, entryId?: string) {
+    const path = '/trips/' + encodeURIComponent(tripId) + '/section-entries'
+    return request<Trip>(entryId ? path + '/' + encodeURIComponent(entryId) : path, {
+      method: entryId ? 'PUT' : 'POST', body: JSON.stringify({ ...draft, expectedRevision }),
+    })
+  },
+  deleteSectionEntry(tripId: string, entryId: string, expectedRevision: number) {
+    return request<Trip>('/trips/' + encodeURIComponent(tripId) + '/section-entries/' + encodeURIComponent(entryId), {
+      method: 'DELETE', body: JSON.stringify({ expectedRevision, confirm: true }),
+    })
+  },
+  saveSectionColumns(tripId: string, kind: BuiltinColumnKind, draft: ItineraryColumnsEdit) {
+    return request<Trip>('/trips/' + encodeURIComponent(tripId) + '/section-columns/' + kind, {
+      method: 'PUT', body: JSON.stringify(draft),
+    })
+  },
+  saveCustomSection(tripId: string, draft: { title: string; columns: ItineraryColumn[]; expectedRevision: number; confirmRemovedIds: string[] }, sectionId?: string) {
+    const path = '/trips/' + encodeURIComponent(tripId) + '/custom-sections'
+    return request<Trip>(sectionId ? path + '/' + encodeURIComponent(sectionId) : path, {
+      method: sectionId ? 'PUT' : 'POST', body: JSON.stringify(draft),
+    })
+  },
   saveMember(tripId: string, draft: MemberDraft, expectedRevision: number, memberId?: string) {
     const path = '/trips/' + encodeURIComponent(tripId) + '/members'
     return request<Member>(memberId ? path + '/' + encodeURIComponent(memberId) : path, {

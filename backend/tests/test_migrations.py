@@ -3,7 +3,7 @@ from unittest import TestCase
 from psycopg.errors import RaiseException, UndefinedTable
 
 from pg_fixture import create_schema
-from tripplan.migrate import migrate, require_current, status
+from tripplan.migrate import VERSIONS, migrate, require_current, status
 from tripplan.repositories.database import PostgresDatabase
 
 
@@ -23,7 +23,8 @@ class MigrationTests(TestCase):
         self.assertEqual(migrate(db, 2), (1, 2))
         self.assertEqual(migrate(db, 3), (1, 2, 3))
         self.assertEqual(migrate(db, 4), (1, 2, 3, 4))
-        self.assertEqual(migrate(db, 9), (1, 2, 3, 4, 5, 6, 7, 8, 9))
+        self.assertEqual(migrate(db, 9), VERSIONS[:-1])
+        self.assertEqual(migrate(db, VERSIONS[-1]), VERSIONS)
         require_current(db)
         with db.connect() as conn:
             self.assertEqual(conn.execute("SELECT itinerary_mode FROM trips").fetchone()["itinerary_mode"], "grouped")
@@ -78,7 +79,7 @@ class MigrationTests(TestCase):
             migrate(db, 6)
         with db.connect() as conn:
             self.assertEqual(conn.execute("SELECT day_part FROM activities").fetchone()["day_part"], "evening")
-        self.assertEqual(status(db)[-1], 9)
+        self.assertEqual(status(db)[-1], VERSIONS[-1])
 
     def test_downgrade_refuses_to_discard_roster_rows(self):
         db = PostgresDatabase(create_schema(self))
@@ -91,4 +92,4 @@ class MigrationTests(TestCase):
             migrate(db, 8)
         with db.connect() as conn:
             self.assertEqual(conn.execute("SELECT name FROM trip_members").fetchone()["name"], "An")
-        self.assertEqual(status(db)[-1], 9)
+        self.assertEqual(status(db)[-1], VERSIONS[-1])
