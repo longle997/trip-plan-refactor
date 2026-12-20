@@ -40,7 +40,14 @@ def verify(playwright, browser, profile, width, height, locale, labels):
     page.goto(BASE + "/trips/" + trip_id)
     dialog = page.get_by_role("dialog")
 
+    def reveal_import():
+        if width < 500:
+            toggle = page.get_by_role("button", name="Công cụ lịch trình" if locale.startswith("vi") else "Itinerary tools", exact=True)
+            if toggle.get_attribute("aria-expanded") == "false":
+                toggle.tap()
+
     def pick(name, replace=False):
+        reveal_import()
         trigger = page.get_by_role("button", name=labels["start"], exact=True)
         (trigger.tap if width < 500 else trigger.click)()
         expect(dialog).to_be_visible()
@@ -68,6 +75,7 @@ def verify(playwright, browser, profile, width, height, locale, labels):
     assert imported.value.ok, imported.value.status
     expect(dialog).to_have_count(0)
     page.reload()
+    reveal_import()
     expect(page.get_by_role("button", name=labels["start"], exact=True)).to_be_visible()
     check = api.get(endpoint)
     assert check.ok

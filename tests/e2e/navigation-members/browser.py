@@ -47,6 +47,8 @@ def check(playwright, browser, profile, width, height, locale, labels):
     dialog.get_by_label(phone, exact=True).fill("0700000000")
     dialog.get_by_role("button", name=save, exact=True).click()
     expect(page.get_by_text("An Nguyễn", exact=True).filter(visible=True)).to_be_visible()
+    if width < 500:
+        page.locator("summary").filter(has_text="Thao tác thành viên: An Nguyễn").click()
     page.get_by_role("button", name=edit + ": An Nguyễn", exact=True).click()
     dialog.get_by_label(name, exact=True).fill("An Phạm")
     dialog.get_by_role("button", name=save, exact=True).click()
@@ -62,6 +64,8 @@ def check(playwright, browser, profile, width, height, locale, labels):
     expect(page.get_by_text("Bình", exact=True).filter(visible=True)).to_be_visible()
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     page.screenshot(path=evidence / f"{profile}-members.png", animations="disabled")
+    if width < 500:
+        page.locator("summary").filter(has_text="Thao tác thành viên: Bình").click()
     page.get_by_role("button", name=remove + ": Bình", exact=True).click()
     dialog.get_by_role("button", name=remove, exact=True).click()
     expect(page.get_by_text("Bình", exact=True)).to_have_count(0)

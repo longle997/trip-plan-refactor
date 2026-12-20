@@ -60,7 +60,7 @@ try {
       }
       const fillActivity = async ([title, time, location, notes]) => {
         await label('Activity title', modal).fill(title)
-        await label('Time', modal).fill(time)
+        await label('Start time', modal).fill(time)
         await label('Location', modal).fill(location)
         await label('Notes', modal).fill(notes)
       }
@@ -122,7 +122,7 @@ try {
         await button('Add activity').click()
         await fillActivity(values)
         const added = wait('POST', /\/days\/\d{4}-\d{2}-\d{2}\/activities$/)
-        await button('Save activity', modal).click()
+        await button('Add activity', modal).click()
         const saved = await verify(added, 201)
         assert.equal(saved.title, values[0])
         assert.equal(saved.location, values[2])

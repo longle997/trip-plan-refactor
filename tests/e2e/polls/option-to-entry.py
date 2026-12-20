@@ -13,9 +13,9 @@ CASES = [
     ("rentalVehicles", "transport", "#section-value-name", "Xe đạp bên hồ", "add_rental"),
 ]
 COPY = {
-    "en": dict(use="Use option", cancel="Cancel", save="Save", save_activity="Save activity",
+    "en": dict(use="Use option", cancel="Cancel", save="Save",
                add_activity="Add activity", add_hotel="Add lodging", add_ride="Add ride", add_rental="Add rental"),
-    "vi": dict(use="Dùng lựa chọn", cancel="Hủy", save="Lưu", save_activity="Lưu hoạt động",
+    "vi": dict(use="Dùng lựa chọn", cancel="Hủy", save="Lưu",
                add_activity="Thêm hoạt động", add_hotel="Thêm khách sạn", add_ride="Thêm phương tiện", add_rental="Thêm xe thuê"),
 }
 
@@ -103,7 +103,7 @@ def run(playwright, browser, width, height, lang):
             dialog.locator("#section-value-mode").select_option("car")
             dialog.locator("#section-value-start").fill("08:00")
             dialog.locator("#section-value-pickup").fill("Synthetic pickup")
-        dialog.get_by_role("button", name=copy["save_activity" if category == "activity" else "save"], exact=True).click()
+        dialog.get_by_role("button", name=copy["add_activity" if category == "activity" else "save"], exact=True).click()
         expect(dialog).to_have_count(0)
 
         after = snapshot()
