@@ -50,7 +50,7 @@ class WorkspaceSectionTests(TestCase):
         blank = self.snapshot()
         self.assertEqual(blank["sectionData"], {"entries": [], "customSections": [], "builtinColumns": {}})
         self.assertEqual([s["id"] for s in blank["sections"]],
-                         ["itinerary", "members", "expenses", "lodging", "transport", "favorites"])
+                         ["itinerary", "members", "expenses", "lodging", "transport", "favorites", "polls"])
         samples = {
             "lodging": {"name": "Nhà Thông", "location": "Đà Lạt", "phone": "0900000001"},
             "ride": {"mode": "car", "start": "06:45", "pickup": "Bến xe", "date": "2027-02-12"},
@@ -132,7 +132,9 @@ class WorkspaceSectionTests(TestCase):
         created = self.custom("Đồ cần mang", columns)
         self.assertEqual(created.status_code, 201, created.text)
         section_id = created.json()["sectionData"]["customSections"][0]["id"]
-        self.assertEqual(created.json()["sections"][-1], {"id": section_id, "visible": True})
+        self.assertEqual(created.json()["sections"][-2:], [
+            {"id": section_id, "visible": True}, {"id": "polls", "visible": True},
+        ])
         for wrong_values in ({time_id: "29:10"}, {select_id: "Khác"}, {str(uuid4()): "Unknown"}):
             self.assertEqual(self.row("custom", {"name": "Mũ", **wrong_values}, section=section_id).status_code, 422)
         self.row("custom", {"name": "Mũ", time_id: "09:10", select_id: "Về"}, section=section_id).raise_for_status()
@@ -150,7 +152,7 @@ class WorkspaceSectionTests(TestCase):
 
     def test_legacy_navigation_preserves_custom_and_new_builtin_visibility(self):
         added = self.custom("Việc cần làm", []).raise_for_status().json()
-        section_id = added["sections"][-1]["id"]
+        section_id = added["sectionData"]["customSections"][0]["id"]
         self.row("custom", {"name": "Mang áo"}, section=section_id).raise_for_status()
         before = self.snapshot()
         preferred = [{**section, "visible": section["id"] not in (section_id, "lodging")}
@@ -164,7 +166,7 @@ class WorkspaceSectionTests(TestCase):
             "expectedRevision": updated["revision"],
         }).raise_for_status().json()
         self.assertEqual({s["id"]:s["visible"] for s in saved["sections"]}, {
-            "itinerary":True,"members":False,"lodging":False,"transport":True,"favorites":True,"expenses":True,
+            "itinerary":True,"members":False,"lodging":False,"transport":True,"favorites":True,"expenses":True,"polls":True,
             section_id:False,
         })
         self.assertEqual(saved["sectionData"], before["sectionData"])

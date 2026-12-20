@@ -8,6 +8,7 @@ from ..utils.calendar import IsoDate
 from .columns import ColumnValue, ItineraryColumn
 from .common import RequestModel, Revision, RevisionCheck
 from .finance import Finance
+from .polls import Poll
 from .navigation import MAX_CUSTOM_SECTIONS, BUILTIN_SECTION_IDS, Member, MemberFields, Section, default_sections
 from .workspace import SectionData
 
@@ -122,6 +123,7 @@ class Trip(TripSummary):
     sections: list[Section] = Field(default_factory=default_sections)
     section_data: SectionData = Field(default_factory=SectionData, serialization_alias="sectionData")
     finance: Finance = Field(default_factory=Finance)
+    polls: list[Poll] = Field(default_factory=list)
 
 
 TripAccess = Literal["owner", "editor", "viewer"]

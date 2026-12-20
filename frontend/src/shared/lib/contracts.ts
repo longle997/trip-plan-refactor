@@ -55,7 +55,7 @@ export interface TripPreferences {
   expectedRevision: number
 }
 
-export type BuiltinSectionId = 'itinerary' | 'members' | 'lodging' | 'transport' | 'favorites' | 'expenses'
+export type BuiltinSectionId = 'itinerary' | 'members' | 'lodging' | 'transport' | 'favorites' | 'expenses' | 'polls'
 export type SectionId = BuiltinSectionId | `${string}-${string}-${string}-${string}-${string}`
 export type EntryKind = 'lodging' | 'ride' | 'rental' | 'check-in' | 'food' | 'custom'
 export interface SectionEntryDraft {
@@ -84,6 +84,7 @@ export interface Trip extends TripSummary {
   members: Member[]
   sections: WorkspaceSection[]
   finance: TripFinance
+  polls: Poll[]
   sectionData: SectionData
 }
 
@@ -120,4 +121,16 @@ export interface TripFinance {
     expenseTotal: string; fundBalance: string; unattributedInitial: string; unallocatedExpense: string
     rows: { memberId: string; name: string; spent: string; contributed: string; balance: string }[]
   }
+}
+
+export type PollCategory = 'activity' | 'hotel' | 'transit' | 'rentalVehicles'
+export interface PollOption { id: string; name: string }
+export interface PollDraft { title: string; category: PollCategory; options: PollOption[] }
+export interface PollMember { id: string; name: string | null; role: 'owner' | 'editor'; optionId: string | null }
+export interface Poll extends PollDraft {
+  id: string
+  members: PollMember[]
+  completed: boolean
+  optionsLocked: boolean
+  myMemberId: string | null
 }

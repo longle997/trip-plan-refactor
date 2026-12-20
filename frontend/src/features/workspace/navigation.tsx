@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { BedDouble, CalendarDays, CarFront, Coins, ChevronRight, MapPin, Star, Table2, Users } from 'lucide-react'
+import { BedDouble, CalendarDays, CarFront, Coins, ClipboardCheck, ChevronRight, MapPin, Star, Table2, Users } from 'lucide-react'
 import type { SectionId, Trip } from '@/shared/lib/contracts'
 import { useLanguage } from '@/shared/lib/i18n'
 import { cn } from '@/shared/lib/utils'
@@ -18,11 +18,11 @@ export function useActiveSection(trip: Trip) {
   return resolveSection(hash, trip.sections)
 }
 
-const icons = { itinerary: CalendarDays, members: Users, expenses: Coins, lodging: BedDouble, transport: CarFront, favorites: Star }
+const icons = { itinerary: CalendarDays, members: Users, expenses: Coins, polls: ClipboardCheck, lodging: BedDouble, transport: CarFront, favorites: Star }
 
 export function sectionLabel(trip: Trip, id: SectionId, t: ReturnType<typeof useLanguage>['t']) {
   switch (id) {
-    case 'itinerary': case 'members': case 'expenses': case 'lodging': case 'transport': case 'favorites':
+    case 'itinerary': case 'members': case 'expenses': case 'polls': case 'lodging': case 'transport': case 'favorites':
       return t(id)
     default: return trip.sectionData.customSections.find(section => section.id === id)?.title ?? t('customEntryName')
   }
@@ -59,7 +59,7 @@ export function WorkspaceNavigation({ trip, active, mobile }: { trip: Trip; acti
   const links = <nav ref={nav} aria-label={t('navigation')}
     className={cn('grid gap-1', mobile && 'h-[calc(var(--workspace-dock-height)-1px)] grid-flow-col auto-cols-[minmax(70px,1fr)] gap-0 overflow-x-auto overscroll-x-contain [scrollbar-width:none]')}>
     {trip.sections.filter(item => item.visible).map(({ id }) => {
-      const Icon = id === 'itinerary' || id === 'members' || id === 'expenses' || id === 'lodging' || id === 'transport' || id === 'favorites' ? icons[id] : Table2
+      const Icon = id === 'itinerary' || id === 'members' || id === 'expenses' || id === 'polls' || id === 'lodging' || id === 'transport' || id === 'favorites' ? icons[id] : Table2
       return <a key={id} href={'#' + id} aria-current={active === id ? 'page' : undefined}
         className={cn('flex min-w-0 items-center gap-2.5 rounded-lg px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
           mobile ? 'flex-col justify-center gap-1 px-1 py-1 text-[11px] leading-none' : 'min-h-10',

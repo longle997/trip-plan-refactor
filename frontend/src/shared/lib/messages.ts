@@ -1,6 +1,7 @@
 export const english = {
   lodging: "Lodging",
   expenses: "Expenses",
+  polls: "Polls",
   transport: "Transport",
   favorites: "Favorites",
   lodgingHeading: "Lodging options",
@@ -236,6 +237,7 @@ export type Language = 'en' | 'vi'
 export const vietnamese = {
   lodging: "Khách sạn",
   expenses: "Chi phí",
+  polls: "Bình chọn",
   transport: "Di chuyển",
   favorites: "Yêu thích",
   lodgingHeading: "Lựa chọn khách sạn",

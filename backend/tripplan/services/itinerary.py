@@ -5,6 +5,7 @@ from ..models.finance import ContributionEdit, ExpenseEdit, FundEdit
 from ..models.itinerary import Activity, ActivityDraft, ActivityEdit, DayEdit, ItineraryColumnsEdit, ItineraryImport, ItineraryPreferences, Trip, TripAccess, TripDraft, TripSummary
 from ..models.itinerary import MemberEdit, SectionsEdit
 from ..models.navigation import Member
+from ..models.polls import BallotCast, PollEdit
 from ..models.workspace import BuiltinColumnKind, CustomSection, CustomSectionEdit, EntryEdit, SectionEntry
 from ..repositories.collaboration import AccessDenied, EditorRole
 from ..repositories.itinerary import ItineraryRepository, MissingDay, Snapshot
@@ -49,11 +50,11 @@ class ItineraryService:
         return self._from_snapshot(snapshot)
 
     def _from_snapshot(self, snapshot: Snapshot) -> Trip:
-        summary, revision, days, mode, columns, members, sections, section_data, finance = snapshot
+        summary, revision, days, mode, columns, members, sections, section_data, finance, polls = snapshot
         ledger, known_names = finance
         return Trip(**summary.model_dump(), revision=revision, itinerary_mode=mode, days=days, columns=columns,
                     members=members, sections=sections, section_data=section_data,
-                    finance=calculate_finance(ledger, members, known_names))
+                    finance=calculate_finance(ledger, members, known_names), polls=polls)
 
     def save_member(self, trip_id: UUID, actor: UUID, draft: MemberEdit, member_id: UUID | None = None) -> Member:
         member = Member(id=member_id or uuid4(), name=draft.name, phone=draft.phone)
@@ -115,6 +116,22 @@ class ItineraryService:
     def delete_contribution(self, trip: UUID, actor: UUID, contribution: UUID, revision: int) -> None:
         if not self.repository.delete_contribution(trip, actor, contribution, revision):
             raise NotFound("Contribution not found.")
+
+    def save_poll(self, trip: UUID, actor: UUID, draft: PollEdit, poll: UUID | None = None) -> None:
+        if not self.repository.save_poll(trip, actor, poll or uuid4(), draft, edit=poll is not None):
+            raise NotFound("Poll not found.")
+
+    def delete_poll(self, trip: UUID, actor: UUID, poll: UUID, revision: int) -> None:
+        if not self.repository.delete_poll(trip, actor, poll, revision):
+            raise NotFound("Poll not found.")
+
+    def cast_poll_ballot(self, trip: UUID, actor: UUID, poll: UUID, draft: BallotCast) -> None:
+        if not self.repository.cast_poll_ballot(trip, actor, poll, draft):
+            raise NotFound("Poll not found.")
+
+    def reset_poll_ballot(self, trip: UUID, actor: UUID, poll: UUID, member: UUID, revision: int) -> None:
+        if not self.repository.reset_poll_ballot(trip, actor, poll, member, revision):
+            raise NotFound("Poll not found.")
 
     def update_preferences(self, trip_id: UUID, actor: UUID, draft: ItineraryPreferences) -> None:
         self.repository.update_preferences(trip_id, actor, draft)

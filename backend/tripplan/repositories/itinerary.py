@@ -11,6 +11,7 @@ from psycopg.types.json import Jsonb
 from ..models.itinerary import Activity, Day, ImportMode, ItineraryColumn, ItineraryColumnsEdit, ItineraryMode, ItineraryPreferences, TripAccess, TripSummary
 from ..models.finance import ContributionEdit, ExpenseEdit, FundEdit
 from ..models.navigation import Member, Section
+from ..models.polls import BallotCast, Poll, PollEdit
 from ..models.workspace import BuiltinColumnKind, CustomSection, SectionData, SectionEntry
 from ..utils.calendar import inclusive_dates
 from .collaboration import AccessDenied, EditorRole, lock_for, role_for
@@ -20,6 +21,7 @@ from .finance import (
 )
 from .itinerary_columns import check_values, load_columns, replace_columns
 from .navigation import default_expense_position, insert_member, load_members, load_sections, reconcile_sections, remove_member, save_sections, update_member
+from .polls import cast_ballot, load_polls, remove_poll, reset_ballot, write_poll
 from .workspace import custom_sections, load_section_data, remove_entry, write_builtin_columns, write_custom_section, write_entry
 
 
@@ -36,10 +38,14 @@ class InvalidDay(Exception):
 
 
 DayKey = date | UUID
-Snapshot = tuple[TripSummary, int, list[Day], ItineraryMode, list[ItineraryColumn], list[Member], list[Section], SectionData, FinanceSnapshot]
+Snapshot = tuple[TripSummary, int, list[Day], ItineraryMode, list[ItineraryColumn], list[Member], list[Section], SectionData, FinanceSnapshot, list[Poll]]
 
 
 class ItineraryRepository(Protocol):
+    def save_poll(self, trip: UUID, actor: UUID, poll: UUID, draft: PollEdit, *, edit: bool) -> bool: ...
+    def delete_poll(self, trip: UUID, actor: UUID, poll: UUID, revision: int) -> bool: ...
+    def cast_poll_ballot(self, trip: UUID, actor: UUID, poll: UUID, draft: BallotCast) -> bool: ...
+    def reset_poll_ballot(self, trip: UUID, actor: UUID, poll: UUID, member: UUID, revision: int) -> bool: ...
     def save_expense(self, trip: UUID, actor: UUID, expense: UUID, draft: ExpenseEdit, *, edit: bool) -> bool: ...
     def delete_expense(self, trip: UUID, actor: UUID, expense: UUID, revision: int) -> bool: ...
     def save_fund(self, trip: UUID, actor: UUID, draft: FundEdit) -> None: ...
@@ -126,13 +132,16 @@ class PostgresItineraryRepository:
                     role = "viewer"
             if role is None:
                 raise AccessDenied
-            snapshot = self._snapshot(conn, trip_id, include_contacts=role != "viewer")
+            snapshot = self._snapshot(conn, trip_id, include_contacts=role != "viewer",
+                                      poll_account=actor if role != "viewer" else None)
             if snapshot is None:
                 raise AccessDenied
             return role, snapshot
 
     @staticmethod
-    def _snapshot(conn: Connection[DictRow], trip_id: UUID, *, include_contacts: bool = True) -> Snapshot | None:
+    def _snapshot(
+        conn: Connection[DictRow], trip_id: UUID, *, include_contacts: bool = True, poll_account: UUID | None = None,
+    ) -> Snapshot | None:
         trip = conn.execute(
             "SELECT id, title, start_date, end_date, revision, itinerary_mode, itinerary_columns, workspace_sections FROM trips WHERE id = %s", (trip_id,),
         ).fetchone()
@@ -157,7 +166,7 @@ class PostgresItineraryRepository:
             [ItineraryColumn.model_validate(item) for item in trip["itinerary_columns"]],
             load_members(conn, trip_id, include_contacts=include_contacts),
             load_sections(trip["workspace_sections"], [section.id for section in data.custom_sections]),
-            data, load_ledger(conn, trip_id),
+            data, load_ledger(conn, trip_id), load_polls(conn, trip_id, poll_account),
         )
 
     @staticmethod
@@ -185,8 +194,10 @@ class PostgresItineraryRepository:
         conn.execute("UPDATE trips SET revision = revision + 1 WHERE id = %s", (trip_id,))
 
     @staticmethod
-    def _lock_revision(conn: Connection[DictRow], trip_id: UUID, actor: UUID, revision: int) -> None:
-        current, _ = lock_for(conn, trip_id, actor)
+    def _lock_revision(
+        conn: Connection[DictRow], trip_id: UUID, actor: UUID, revision: int, *, owner_only: bool = False,
+    ) -> None:
+        current, _ = lock_for(conn, trip_id, actor, owner_only=owner_only)
         if current != revision:
             raise RevisionConflict("The itinerary changed. Reload it before editing again.")
 
@@ -298,6 +309,38 @@ class PostgresItineraryRepository:
                 return False
             self._bump(conn, trip)
             return True
+
+    def save_poll(self, trip: UUID, actor: UUID, poll: UUID, draft: PollEdit, *, edit: bool) -> bool:
+        with self.db.connect() as conn:
+            self._lock_revision(conn, trip, actor, draft.expected_revision)
+            changed = write_poll(conn, trip, poll, draft, edit=edit)
+            if changed:
+                self._bump(conn, trip)
+            return changed
+
+    def delete_poll(self, trip: UUID, actor: UUID, poll: UUID, revision: int) -> bool:
+        with self.db.connect() as conn:
+            self._lock_revision(conn, trip, actor, revision)
+            changed = remove_poll(conn, trip, poll)
+            if changed:
+                self._bump(conn, trip)
+            return changed
+
+    def cast_poll_ballot(self, trip: UUID, actor: UUID, poll: UUID, draft: BallotCast) -> bool:
+        with self.db.connect() as conn:
+            self._lock_revision(conn, trip, actor, draft.expected_revision)
+            changed = cast_ballot(conn, trip, poll, actor, draft.option_id)
+            if changed:
+                self._bump(conn, trip)
+            return changed
+
+    def reset_poll_ballot(self, trip: UUID, actor: UUID, poll: UUID, member: UUID, revision: int) -> bool:
+        with self.db.connect() as conn:
+            self._lock_revision(conn, trip, actor, revision, owner_only=True)
+            changed = reset_ballot(conn, trip, poll, member)
+            if changed:
+                self._bump(conn, trip)
+            return changed
 
     def update_preferences(self, trip_id: UUID, actor: UUID, draft: ItineraryPreferences) -> None:
         with self.db.connect() as conn:
