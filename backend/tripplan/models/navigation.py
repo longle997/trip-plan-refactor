@@ -3,7 +3,7 @@ from uuid import UUID
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
 
-BUILTIN_SECTION_IDS = ("itinerary", "members", "lodging", "transport", "favorites")
+BUILTIN_SECTION_IDS = ("itinerary", "members", "expenses", "lodging", "transport", "favorites")
 MAX_CUSTOM_SECTIONS = 24
 
 

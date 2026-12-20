@@ -1,6 +1,7 @@
 from datetime import date
 from uuid import UUID, uuid4
 
+from ..models.finance import ContributionEdit, ExpenseEdit, FundEdit
 from ..models.itinerary import Activity, ActivityDraft, ActivityEdit, DayEdit, ItineraryColumnsEdit, ItineraryImport, ItineraryPreferences, Trip, TripAccess, TripDraft, TripSummary
 from ..models.itinerary import MemberEdit, SectionsEdit
 from ..models.navigation import Member
@@ -8,6 +9,7 @@ from ..models.workspace import BuiltinColumnKind, CustomSection, CustomSectionEd
 from ..repositories.collaboration import AccessDenied, EditorRole
 from ..repositories.itinerary import ItineraryRepository, MissingDay, Snapshot
 from ..utils.tokens import new_token, token_digest
+from .finance import calculate_finance
 
 
 class NotFound(Exception):
@@ -47,9 +49,11 @@ class ItineraryService:
         return self._from_snapshot(snapshot)
 
     def _from_snapshot(self, snapshot: Snapshot) -> Trip:
-        summary, revision, days, mode, columns, members, sections, section_data = snapshot
+        summary, revision, days, mode, columns, members, sections, section_data, finance = snapshot
+        ledger, known_names = finance
         return Trip(**summary.model_dump(), revision=revision, itinerary_mode=mode, days=days, columns=columns,
-                    members=members, sections=sections, section_data=section_data)
+                    members=members, sections=sections, section_data=section_data,
+                    finance=calculate_finance(ledger, members, known_names))
 
     def save_member(self, trip_id: UUID, actor: UUID, draft: MemberEdit, member_id: UUID | None = None) -> Member:
         member = Member(id=member_id or uuid4(), name=draft.name, phone=draft.phone)
@@ -88,6 +92,29 @@ class ItineraryService:
         self, trip_id: UUID, actor: UUID, kind: BuiltinColumnKind, draft: ItineraryColumnsEdit,
     ) -> None:
         self.repository.update_section_columns(trip_id, actor, kind, draft)
+
+    def save_expense(self, trip: UUID, actor: UUID, draft: ExpenseEdit, expense: UUID | None = None) -> None:
+        if not self.repository.save_expense(trip, actor, expense or uuid4(), draft, edit=expense is not None):
+            raise NotFound("Expense not found.")
+
+    def delete_expense(self, trip: UUID, actor: UUID, expense: UUID, revision: int) -> None:
+        if not self.repository.delete_expense(trip, actor, expense, revision):
+            raise NotFound("Expense not found.")
+
+    def save_fund(self, trip: UUID, actor: UUID, draft: FundEdit) -> None:
+        self.repository.save_fund(trip, actor, draft)
+
+    def save_contribution(
+        self, trip: UUID, actor: UUID, draft: ContributionEdit, contribution: UUID | None = None,
+    ) -> None:
+        if not self.repository.save_contribution(
+            trip, actor, contribution or uuid4(), draft, edit=contribution is not None,
+        ):
+            raise NotFound("Contribution not found.")
+
+    def delete_contribution(self, trip: UUID, actor: UUID, contribution: UUID, revision: int) -> None:
+        if not self.repository.delete_contribution(trip, actor, contribution, revision):
+            raise NotFound("Contribution not found.")
 
     def update_preferences(self, trip_id: UUID, actor: UUID, draft: ItineraryPreferences) -> None:
         self.repository.update_preferences(trip_id, actor, draft)

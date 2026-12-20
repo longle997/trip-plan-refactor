@@ -1,5 +1,6 @@
 export const english = {
   lodging: "Lodging",
+  expenses: "Expenses",
   transport: "Transport",
   favorites: "Favorites",
   lodgingHeading: "Lodging options",
@@ -112,7 +113,7 @@ export const english = {
   shareConfirmRotate: "Confirm rotation",
   shareCancelRotate: "Keep current link",
   readOnly: 'Read-only',
-  shareDescription: 'Create a link that lets someone using this same local TripPlan instance view the trip, but not edit it.',
+  shareDescription: 'Anyone with this link can view the trip, including expense and contribution details, but cannot edit it. Hiding a section only changes navigation; it does not make its data private.',
   shareReadOnlyLink: 'Read-only link',
   createShareLink: 'Create link',
   rotateShareLink: 'Rotate link',
@@ -234,6 +235,7 @@ export type Language = 'en' | 'vi'
 
 export const vietnamese = {
   lodging: "Khách sạn",
+  expenses: "Chi phí",
   transport: "Di chuyển",
   favorites: "Yêu thích",
   lodgingHeading: "Lựa chọn khách sạn",
@@ -346,7 +348,7 @@ export const vietnamese = {
   shareConfirmRotate: "Xác nhận đổi liên kết",
   shareCancelRotate: "Giữ liên kết hiện tại",
   readOnly: 'Chỉ xem',
-  shareDescription: 'Tạo liên kết cho phép người dùng cùng bản TripPlan cục bộ xem chuyến đi nhưng không thay đổi nội dung.',
+  shareDescription: 'Bất kỳ ai có liên kết đều có thể xem chuyến đi, kể cả chi tiết khoản chi và đóng góp, nhưng không thể chỉnh sửa. Ẩn một mục chỉ thay đổi thanh điều hướng, không bảo mật dữ liệu của mục đó.',
   shareReadOnlyLink: 'Liên kết chỉ xem',
   createShareLink: 'Tạo liên kết',
   rotateShareLink: 'Đổi liên kết',

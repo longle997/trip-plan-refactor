@@ -55,7 +55,7 @@ export interface TripPreferences {
   expectedRevision: number
 }
 
-export type BuiltinSectionId = 'itinerary' | 'members' | 'lodging' | 'transport' | 'favorites'
+export type BuiltinSectionId = 'itinerary' | 'members' | 'lodging' | 'transport' | 'favorites' | 'expenses'
 export type SectionId = BuiltinSectionId | `${string}-${string}-${string}-${string}-${string}`
 export type EntryKind = 'lodging' | 'ride' | 'rental' | 'check-in' | 'food' | 'custom'
 export interface SectionEntryDraft {
@@ -83,6 +83,7 @@ export interface Trip extends TripSummary {
   columns: ItineraryColumn[]
   members: Member[]
   sections: WorkspaceSection[]
+  finance: TripFinance
   sectionData: SectionData
 }
 
@@ -90,4 +91,33 @@ export interface Trip extends TripSummary {
 export interface EditorGrant {
   email: string
   status: 'pending' | 'active'
+}
+
+export interface ExpenseDraft {
+  title: string
+  amount: string
+  date: string | null
+  time: string
+  payerId: string
+  splitMode: 'all' | 'selected'
+  participantIds: string[]
+  notes: string
+  activityId: string | null
+}
+
+export interface Expense extends ExpenseDraft { id: string; payerName: string }
+export interface ContributionDraft {
+  memberId: string
+  kind: 'initial' | 'additional'
+  amount: string
+  date: string | null
+}
+export interface Contribution extends ContributionDraft { id: string; memberName: string }
+export interface TripFinance {
+  expenses: Expense[]
+  fund: { initialAmount: string; contributions: Contribution[] }
+  settlement: {
+    expenseTotal: string; fundBalance: string; unattributedInitial: string; unallocatedExpense: string
+    rows: { memberId: string; name: string; spent: string; contributed: string; balance: string }[]
+  }
 }
