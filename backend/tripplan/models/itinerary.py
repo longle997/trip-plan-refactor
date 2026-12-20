@@ -5,6 +5,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 from ..utils.calendar import IsoDate
+from .navigation import Member, MemberFields, Section, default_sections
 
 TripTitle = Annotated[str, StringConstraints(min_length=1, max_length=120, pattern=r"^[^\x00]*$")]
 ActivityTitle = Annotated[str, StringConstraints(min_length=1, max_length=160, pattern=r"^[^\x00]*$")]
@@ -66,6 +67,22 @@ class RevisionCheck(RequestModel):
     expected_revision: Revision = Field(alias="expectedRevision")
 
 
+class MemberEdit(MemberFields, RevisionCheck):
+    pass
+
+
+class SectionsEdit(RevisionCheck):
+    sections: list[Section] = Field(min_length=2, max_length=2)
+
+    @model_validator(mode="after")
+    def validate_sections(self) -> Self:
+        if {item.id for item in self.sections} != {item.id for item in default_sections()}:
+            raise ValueError("Section IDs must include every available section once.")
+        if not any(item.visible for item in self.sections):
+            raise ValueError("At least one section must stay visible.")
+        return self
+
+
 class ItineraryColumnsEdit(RevisionCheck):
     columns: list[ItineraryColumn] = Field(max_length=12)
     confirm_removed_ids: list[UUID] = Field(default_factory=list, max_length=12, alias="confirmRemovedIds")
@@ -121,6 +138,8 @@ class Trip(TripSummary):
     revision: Revision
     days: list[Day]
     columns: list[ItineraryColumn]
+    members: list[Member] = Field(default_factory=list)
+    sections: list[Section] = Field(default_factory=default_sections)
 
 
 TripAccess = Literal["owner", "editor", "viewer"]

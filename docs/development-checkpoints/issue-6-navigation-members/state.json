@@ -1,0 +1,7 @@
+{
+  "issue": 6,
+  "base": "c8063d00a3d70ae78d022800896a6e5a9ad896c1",
+  "stage": "verified_for_pull_request",
+  "verification": "48 backend and 26 frontend tests passed, zero skips; production build and eight desktop/mobile Playwright profiles passed against disposable PostgreSQL and GoTrue.",
+  "next": "Publish a stacked PR. Keep issue open until it is merged. Continue with issue 7 without merging or deployment."
+}

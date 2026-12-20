@@ -119,3 +119,21 @@ class CollaborationTests(TestCase):
                 self.assertTrue(reached.wait(5), "The competing write should reach the repository")
             self.assertEqual(queued.result(timeout=10).status_code, 404)
         self.assertEqual(self.client.get(self.path, headers=self.owner).json()["days"][0]["activities"], [])
+
+    def test_granted_editor_can_manage_roster_but_loses_write_access_on_revocation(self):
+        self.grant().raise_for_status()
+        trip = self.client.get(self.path, headers=self.editor).raise_for_status().json()
+        member = self.client.post(self.path + "/members", headers=self.editor, json={
+            "name": "An", "phone": "0700000000", "expectedRevision": trip["revision"],
+        }).raise_for_status().json()
+        latest = self.client.get(self.path, headers=self.editor).raise_for_status().json()
+        self.assertEqual(latest["members"], [member])
+        self.client.request("DELETE", self.path + "/editors", headers=self.owner, json={
+            "email": "editor@example.test",
+        }).raise_for_status()
+        owner = self.client.get(self.path, headers=self.owner).raise_for_status().json()
+        response = self.client.put(self.path + "/members/" + member["id"], headers=self.editor, json={
+            "name": "Not saved", "expectedRevision": owner["revision"],
+        })
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(self.client.get(self.path, headers=self.owner).json()["members"], [member])
