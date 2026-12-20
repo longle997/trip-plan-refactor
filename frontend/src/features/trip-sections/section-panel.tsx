@@ -1,8 +1,9 @@
-import { useRef, useState } from 'react'
-import { BedDouble, CarFront, Columns3, MapPin, Pencil, Plus, Star, Table2 } from 'lucide-react'
+import { useId, useRef, useState } from 'react'
+import { BedDouble, CarFront, ChevronDown, Columns3, KeyRound, MapPin, Pencil, Plus, Search, Star, Table2, Utensils } from 'lucide-react'
 import { tripApi } from '@/shared/lib/api'
 import type { CustomSection, EntryKind, SectionEntry, SectionId, Trip } from '@/shared/lib/contracts'
 import { useLanguage } from '@/shared/lib/i18n'
+import { cn } from '@/shared/lib/utils'
 import type { MessageKey } from '@/shared/lib/messages'
 import { Button } from '@/shared/ui/button'
 import { Card, CardContent } from '@/shared/ui/card'
@@ -12,6 +13,8 @@ import { ColumnsDialog } from '../itinerary/columns-dialog'
 import { WorkspaceDialog } from '../workspace/workspace-dialog'
 import { EntryEditor } from './entry-editor'
 import { addLabel, entryFields } from './fields'
+import { FavoriteCards } from './favorite-cards'
+import { sectionCopy } from './section-copy'
 import { SectionRows } from './section-rows'
 import { matchesSectionSearch } from './search'
 
@@ -52,7 +55,8 @@ export function CustomTitleEditor({ trip, custom, close, updated }: {
 }
 
 export function SectionPanel({ active, trip, updated }: { active: SectionId; trip: Trip; updated: (value: Trip) => void }) {
-  const { t } = useLanguage()
+  const { t, language } = useLanguage()
+  const copy = sectionCopy[language]
   const definition = trip.sectionData.customSections.find(section => section.id === active)
   const choices = tabs[active]
   const [kind, setKind] = useState<EntryKind>(choices?.[0]?.kind ?? (active === 'lodging' ? 'lodging' : 'custom'))
@@ -60,6 +64,12 @@ export function SectionPanel({ active, trip, updated }: { active: SectionId; tri
   const [columns, setColumns] = useState<{ revision: number; values: CustomSection['columns'] }>()
   const [rename, setRename] = useState(false)
   const [query, setQuery] = useState('')
+  const [searchOpen, setSearchOpen] = useState(false)
+  const searchId = useId()
+  const tabSummaryId = useId()
+  const searchInput = useRef<HTMLInputElement>(null)
+  const mobileTools = useRef<HTMLDetailsElement>(null)
+  const mobileToolsToggle = useRef<HTMLElement>(null)
   const add = useRef<HTMLButtonElement>(null)
   const trigger = useRef<HTMLElement | null>(null)
   const editable = trip.access !== 'viewer'
@@ -75,49 +85,109 @@ export function SectionPanel({ active, trip, updated }: { active: SectionId; tri
   const descriptor = active === 'lodging' || active === 'transport' || active === 'favorites'
     ? panelInfo[active] : panelInfo.custom
   const Icon = descriptor.icon
+  const favoriteKind = kind === 'check-in' || kind === 'food' ? kind : undefined
+  const displayTitle = definition?.title ?? t(kind === 'rental' ? 'rentalTab' : descriptor.title)
+  const displayDescription = kind === 'rental' ? copy.rentalDescription : t(descriptor.description)
+  const favoriteCounts = {
+    'check-in': trip.sectionData.entries.filter(row => row.kind === 'check-in' && row.sectionId === null).length,
+    food: trip.sectionData.entries.filter(row => row.kind === 'food' && row.sectionId === null).length,
+  }
+  const hasSearch = !favoriteKind && rows.length > 0
+  const hasTableTools = editable && Boolean(definition || builtinColumnsKind)
+
+  function toggleSearch() {
+    const next = !searchOpen
+    setSearchOpen(next)
+    if (!next) setQuery('')
+    if (mobileTools.current) mobileTools.current.open = false
+    if (next) requestAnimationFrame(() => searchInput.current?.focus())
+    else if (mobileToolsToggle.current?.getClientRects().length) mobileToolsToggle.current.focus()
+  }
+
+  function openTool(button: HTMLElement, tool: 'rename' | 'columns') {
+    trigger.current = mobileTools.current?.contains(button) ? mobileToolsToggle.current : button
+    if (mobileTools.current) mobileTools.current.open = false
+    if (tool === 'rename') setRename(true)
+    else setColumns({ revision: trip.revision, values: columnDefinitions })
+  }
   function close() {
     setEditing(undefined); setColumns(undefined); setRename(false)
-    requestAnimationFrame(() => (trigger.current?.isConnected ? trigger.current : add.current)?.focus())
+    requestAnimationFrame(() => (trigger.current?.isConnected && trigger.current.getClientRects().length ? trigger.current : add.current)?.focus())
   }
   function open(button: HTMLElement, entry?: SectionEntry, remove?: boolean) {
     trigger.current = button
     setEditing({ entry, remove, revision: trip.revision })
   }
 
+  function openRow(row: SectionEntry, button: HTMLElement, remove?: boolean) { open(button, row, remove) }
+
+  function tools(mobile: boolean) {
+    const buttonClass = mobile ? 'min-h-11 justify-start' : 'min-h-9 px-2.5 text-xs'
+    return <>
+      {hasSearch && <Button type="button" variant="outline" className={buttonClass}
+        aria-controls={searchOpen ? searchId : undefined} aria-expanded={searchOpen} onClick={toggleSearch}>
+        <Search aria-hidden="true" />{t('sectionSearch')}
+      </Button>}
+      {hasTableTools && definition && <Button type="button" variant="outline" className={buttonClass}
+        onClick={event => openTool(event.currentTarget, 'rename')}><Pencil aria-hidden="true" />{t('renameCustomSection')}</Button>}
+      {hasTableTools && <Button type="button" variant="outline" className={buttonClass}
+        onClick={event => openTool(event.currentTarget, 'columns')}><Columns3 aria-hidden="true" />{t('manageColumns')}</Button>}
+    </>
+  }
+
   return <Card className="gap-0 rounded-2xl border-border-subtle py-0">
     <CardContent className="grid min-w-0 gap-4 px-4 py-5 md:p-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+      <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h2 tabIndex={-1} className="flex items-center gap-2 text-xl font-bold tracking-tight text-primary md:text-2xl">
-            <Icon className="size-5 shrink-0" aria-hidden="true" /><span className="break-words">{definition?.title ?? t(descriptor.title)}</span>
+          <h2 tabIndex={-1} aria-describedby={favoriteKind ? tabSummaryId : undefined} className="flex flex-wrap items-center gap-2 text-xl font-bold tracking-tight text-primary md:text-2xl">
+            {!definition && !favoriteKind && <Icon className="size-5 shrink-0" aria-hidden="true" />}
+            <span className="wrap-break-word">{displayTitle}</span>
+            {favoriteKind && <span aria-hidden="true" className="rounded-full bg-secondary px-2 py-0.5 text-xs font-semibold tracking-normal">
+              {favoriteKind === 'food' ? copy.foodCount(rows.length) : copy.placeCount(rows.length)}
+            </span>}
           </h2>
-          <p className="mt-1 text-sm text-muted-foreground">{t(descriptor.description)}</p>
+          <p className="mt-1 text-sm text-muted-foreground">{displayDescription}</p>
         </div>
-        {editable && <div className="fixed inset-x-0 bottom-[calc(49px+max(.25rem,env(safe-area-inset-bottom)))] z-10 border-t border-border bg-background px-3 py-2 md:static md:border-0 md:bg-transparent md:p-0">
-          <Button ref={add} type="button" className="min-h-11 w-full md:w-auto"
+        {(hasSearch || hasTableTools) && <details ref={mobileTools} className="relative shrink-0 md:hidden">
+          <summary ref={mobileToolsToggle} aria-label={copy.tools}
+            className="flex size-11 cursor-pointer list-none items-center justify-center rounded-md border border-border-subtle bg-card focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+            <ChevronDown aria-hidden="true" className="size-4" />
+          </summary>
+          <div className="absolute right-0 z-[3] mt-1 grid min-w-max gap-1.5 rounded-lg border border-border-subtle bg-card p-2 shadow-md">{tools(true)}</div>
+        </details>}
+        {editable && <div className="fixed inset-x-0 bottom-[calc(var(--workspace-dock-height)+env(safe-area-inset-bottom))] z-10 border-t border-border-subtle bg-background px-3 py-2 md:static md:shrink-0 md:border-0 md:bg-transparent md:p-0">
+          <Button ref={add} type="button" className="min-h-11 w-full md:min-h-9 md:w-auto"
             onClick={event => open(event.currentTarget)}><Plus aria-hidden="true" />{t(addLabel[kind])}</Button>
         </div>}
       </div>
-      {choices && <div className="flex gap-1 rounded-xl bg-muted p-1.5 md:w-fit" role="group" aria-label={t(descriptor.title)}>
-        {choices.map(choice => <Button key={choice.kind} type="button" aria-pressed={choice.kind === kind}
-          variant={choice.kind === kind ? 'default' : 'ghost'} className="min-h-11 flex-1"
-          onClick={() => { setKind(choice.kind); setQuery('') }}>
-          {active === 'favorites' ? <MapPin aria-hidden="true" /> : <CarFront aria-hidden="true" />}{t(choice.label)}
-        </Button>)}
+      {choices && <div className="grid w-full min-w-0 grid-cols-2 gap-1 rounded-xl bg-muted p-1.5" role="group"
+        aria-label={t(descriptor.title)} aria-describedby={favoriteKind ? tabSummaryId : undefined}>
+        {favoriteKind && <span className="sr-only" id={tabSummaryId}>{copy.favoriteCounts(favoriteCounts['check-in'], favoriteCounts.food)}</span>}
+        {choices.map(choice => {
+          const activeChoice = choice.kind === kind
+          const ChoiceIcon = choice.kind === 'food' ? Utensils : choice.kind === 'check-in' ? MapPin : choice.kind === 'rental' ? KeyRound : CarFront
+          const count = choice.kind === 'check-in' || choice.kind === 'food' ? favoriteCounts[choice.kind] : undefined
+          return <Button key={choice.kind} type="button" aria-pressed={activeChoice}
+            variant={activeChoice ? 'default' : 'ghost'}
+            className={cn('min-h-11 min-w-0 gap-1.5 px-2 text-xs font-semibold md:min-h-9 md:text-sm',
+              activeChoice && 'md:bg-secondary md:text-primary md:hover:bg-secondary')}
+            onClick={() => { setKind(choice.kind); setQuery(''); setSearchOpen(false) }}>
+            <ChoiceIcon aria-hidden="true" />{t(choice.label)}
+            {count !== undefined && <span aria-hidden="true" className={cn('rounded-full px-1.5 py-0.5 tabular-nums',
+              activeChoice ? 'bg-primary-foreground/20 md:bg-primary/10' : 'bg-secondary')}>{count}</span>}
+          </Button>
+        })}
       </div>}
-      {editable && (definition || builtinColumnsKind) && <div className="flex flex-wrap gap-2">
-        {definition && <Button type="button" variant="outline" className="min-h-11" onClick={event => { trigger.current = event.currentTarget; setRename(true) }}><Pencil aria-hidden="true" />{t('renameCustomSection')}</Button>}
-        <Button type="button" variant="outline" className="min-h-11" onClick={event => {
-          trigger.current = event.currentTarget
-          setColumns({ revision: trip.revision, values: columnDefinitions })
-        }}><Columns3 aria-hidden="true" />{t('manageColumns')}</Button>
+      {(hasSearch || hasTableTools) && <div className="hidden flex-wrap justify-end gap-2 md:flex">{tools(false)}</div>}
+      {(favoriteKind || searchOpen) && <div className={cn('grid min-w-0 gap-2', favoriteKind && 'md:max-w-96')}>
+        <Label className="text-xs" htmlFor={searchId}>{t('sectionSearch')}</Label>
+        <Input ref={searchInput} className="min-h-11" id={searchId} type="search" maxLength={160} value={query}
+          placeholder={favoriteKind === 'food' ? copy.foodSearch : favoriteKind === 'check-in' ? copy.placeSearch : t('sectionSearchHint')}
+          onChange={event => setQuery(event.target.value)} />
       </div>}
-      {!!rows.length && <div className="grid gap-2">
-        <Label htmlFor="workspace-entry-search">{t('sectionSearch')}</Label>
-        <Input className="min-h-11" id="workspace-entry-search" type="search" maxLength={160} value={query}
-          placeholder={t('sectionSearchHint')} onChange={event => setQuery(event.target.value)} />
-      </div>}
-      {visible.length ? <SectionRows rows={visible} fields={fields} custom={kind === 'custom'} editable={editable} edit={(row, button, remove) => open(button, row, remove)} />
+      {visible.length ? (favoriteKind
+        ? <FavoriteCards rows={visible} kind={favoriteKind} editable={editable} edit={openRow} />
+        : <SectionRows rows={visible} fields={fields} kind={kind} editable={editable} edit={openRow} />)
         : <p role="status" className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">{t(rows.length ? 'sectionNoResults' : 'sectionEmpty')}</p>}
     </CardContent>
     {editing && editable && <EntryEditor kind={kind} row={editing.entry} fields={fields} close={close}

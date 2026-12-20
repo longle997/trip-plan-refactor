@@ -1,10 +1,11 @@
-import { useEffect, useRef, useSyncExternalStore } from 'react'
-import { BedDouble, CalendarDays, CarFront, Settings2, Star, Table2, Users } from 'lucide-react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { BedDouble, CalendarDays, CarFront, ChevronRight, MapPin, Star, Table2, Users } from 'lucide-react'
 import type { SectionId, Trip } from '@/shared/lib/contracts'
 import { useLanguage } from '@/shared/lib/i18n'
 import { cn } from '@/shared/lib/utils'
 import { Brand } from '@/shared/ui/brand'
-import { Button } from '@/shared/ui/button'
+import { CreateTripDialog } from '@/features/trips/create-trip-dialog'
+import { useSession } from '@/features/session/session-provider'
 import { resolveSection } from './sections'
 
 function observeHash(notify: () => void) {
@@ -27,42 +28,76 @@ export function sectionLabel(trip: Trip, id: SectionId, t: ReturnType<typeof use
   }
 }
 
-export function WorkspaceNavigation({ trip, active, mobile, manage }: {
-  trip: Trip; active: SectionId; mobile?: boolean; manage?: (trigger: HTMLButtonElement) => void
-}) {
+export function WorkspaceNavigation({ trip, active, mobile }: { trip: Trip; active: SectionId; mobile?: boolean }) {
   const { t } = useLanguage()
+  const { state: session } = useSession()
   const nav = useRef<HTMLElement>(null)
+  const [overflow, setOverflow] = useState(false)
+  const visibleCount = trip.sections.filter(item => item.visible).length
+
   useEffect(() => {
-    if (!mobile || !nav.current) return
-    const current = nav.current.querySelector('[aria-current="page"]')
-    const box = nav.current.getBoundingClientRect()
+    const dock = nav.current
+    if (!mobile || !dock) return
+    function measure() {
+      if (dock) setOverflow(dock.scrollWidth - dock.clientWidth - dock.scrollLeft > 1)
+    }
+    const current = dock.querySelector('[aria-current="page"]')
+    const box = dock.getBoundingClientRect()
     const link = current?.getBoundingClientRect()
-    if (link && link.left < box.left) nav.current.scrollLeft += link.left - box.left
-    if (link && link.right > box.right) nav.current.scrollLeft += link.right - box.right
-  }, [active, mobile])
-  const links = <nav ref={nav} aria-label={t('navigation')} className={cn('grid gap-1.5', mobile && 'grid-flow-col auto-cols-[minmax(74px,1fr)] overflow-x-auto scroll-px-2')}>
+    if (link && link.left < box.left) dock.scrollLeft += link.left - box.left
+    if (link && link.right > box.right) dock.scrollLeft += link.right - box.right
+    measure()
+    dock.addEventListener('scroll', measure, { passive: true })
+    const resize = new ResizeObserver(measure)
+    resize.observe(dock)
+    return () => {
+      dock.removeEventListener('scroll', measure)
+      resize.disconnect()
+    }
+  }, [active, mobile, visibleCount])
+
+  const links = <nav ref={nav} aria-label={t('navigation')}
+    className={cn('grid gap-1', mobile && 'h-[calc(var(--workspace-dock-height)-1px)] grid-flow-col auto-cols-[minmax(70px,1fr)] gap-0 overflow-x-auto overscroll-x-contain [scrollbar-width:none]')}>
     {trip.sections.filter(item => item.visible).map(({ id }) => {
       const Icon = id === 'itinerary' || id === 'members' || id === 'lodging' || id === 'transport' || id === 'favorites' ? icons[id] : Table2
       return <a key={id} href={'#' + id} aria-current={active === id ? 'page' : undefined}
-        className={cn('flex min-h-11 items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring', mobile && 'flex-col justify-center gap-0.5 px-1 py-1 text-[11px] leading-none', active === id ? 'bg-secondary text-foreground' : 'text-muted-foreground hover:bg-secondary/60')}>
-        <Icon aria-hidden="true" className="size-4 shrink-0" /><span className={cn(mobile && "max-w-full truncate")}>{sectionLabel(trip, id, t)}</span>
+        className={cn('flex min-w-0 items-center gap-2.5 rounded-lg px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
+          mobile ? 'flex-col justify-center gap-1 px-1 py-1 text-[11px] leading-none' : 'min-h-10',
+          active === id ? 'bg-secondary font-bold text-foreground' : 'text-muted-foreground hover:bg-secondary/60')}>
+        <Icon aria-hidden="true" className="size-[18px] shrink-0 text-foreground" />
+        <span className={mobile ? 'max-w-full truncate' : 'min-w-0 wrap-break-word'}>{sectionLabel(trip, id, t)}</span>
       </a>
     })}
-    {manage && <Button type="button" className={cn('min-h-11 justify-start', mobile && 'justify-center')} variant="ghost"
-      aria-label={t('manageSections')} onClick={event => manage(event.currentTarget)}>
-      <Settings2 aria-hidden="true" />{!mobile && t('manageSections')}
-    </Button>}
   </nav>
 
-  if (mobile) return <div className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-card px-2 pt-1 pb-[max(.25rem,env(safe-area-inset-bottom))] lg:hidden">{links}</div>
+  if (mobile) return <div className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-card pb-[env(safe-area-inset-bottom)] lg:hidden">
+    {links}
+    {overflow && <span aria-hidden="true" className="pointer-events-none absolute top-0 right-0 grid h-[calc(var(--workspace-dock-height)-1px)] w-5 place-items-center bg-gradient-to-l from-card to-transparent">
+      <ChevronRight className="size-3.5 text-muted-foreground" />
+    </span>}
+  </div>
 
-  return <aside className="sticky top-0 hidden h-dvh w-64 flex-col gap-5 overflow-y-auto border-r border-border/70 bg-card p-4 lg:flex">
-    <div className="px-1 py-2"><Brand /></div>
+  const signedIn = session.status === 'ready' && session.data.signedIn
+  return <aside className="sticky top-0 hidden h-dvh w-64 flex-col gap-6 overflow-y-auto border-r border-border/70 bg-card px-4 pt-4 pb-2 lg:flex">
+    <div className="px-2 py-2"><Brand /></div>
     <div>
-      <p className="mb-2 px-2 text-xs font-bold tracking-widest text-muted-foreground uppercase">{t('yourTrips')}</p>
-      <a href="/" className="block rounded-md px-2 py-2 text-sm font-medium text-muted-foreground hover:bg-secondary">{t('backToTrips')}</a>
-      <p className="rounded-lg bg-secondary px-3 py-2 text-sm font-semibold wrap-break-word">{trip.title}</p>
+      <p className="mb-2 px-2 text-[11px] font-bold tracking-wider text-muted-foreground uppercase">{t('yourTrips')}</p>
+      <p className="flex min-h-10 min-w-0 items-center gap-2.5 rounded-lg bg-secondary px-3 py-2 text-sm font-bold">
+        <MapPin className="size-4 shrink-0" aria-hidden="true" />
+        <span className="min-w-0 wrap-break-word">{trip.title}</span>
+      </p>
     </div>
-    <div className="border-t border-border pt-4">{links}</div>
+    <div className="border-t border-border/65 pt-4">
+      <p className="mb-2 px-2 text-[11px] font-bold tracking-wider text-muted-foreground uppercase">{t('thisTrip')}</p>
+      {links}
+    </div>
+    <div className="mt-auto grid gap-3 pt-3">
+      {signedIn && <div className="[&>button]:w-full [&>button]:justify-start [&>button]:border [&>button]:border-dashed [&>button]:border-border-subtle [&>button]:bg-card [&>button]:text-primary [&>button:hover]:bg-secondary">
+        <CreateTripDialog />
+      </div>}
+      <p className="flex min-h-10 items-center gap-2 rounded-lg border border-border/65 bg-background px-3 py-2 text-xs text-muted-foreground">
+        <span className="size-2 rounded-full bg-primary/60" aria-hidden="true" />{t('workspaceLoaded')}
+      </p>
+    </div>
   </aside>
 }

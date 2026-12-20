@@ -1,9 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowLeft, Columns3, Clock3, Plus, Settings2, Sunrise } from 'lucide-react'
-import cover from '@/shared/assets/dalat-cover.png'
+import { Columns3, Clock3, Plus, Settings2, Sunrise } from 'lucide-react'
 import { tripApi } from '@/shared/lib/api'
 import type { ActivityDraft, ItineraryColumnsEdit, MemberDraft, Trip, TripPreferences, WorkspaceSection } from '@/shared/lib/contracts'
-import { formatDate } from '@/shared/lib/dates'
 import { useLanguage } from '@/shared/lib/i18n'
 import { useResource } from '@/shared/lib/use-resource'
 import { Brand } from '@/shared/ui/brand'
@@ -19,45 +17,13 @@ import { TripSettingsDialog } from './trip-settings-dialog'
 import { ColumnsDialog, type ColumnsEditor } from './columns-dialog'
 import { SessionButton } from '@/features/session/session-button'
 import { useSession } from '@/features/session/session-provider'
-import { ShareTripDialog } from '@/features/sharing/share-trip-dialog'
 import { ExcelImportDialog } from '@/features/excel/excel-import-dialog'
 
 import { Members } from '@/features/workspace/members'
 import { useActiveSection, WorkspaceNavigation } from '@/features/workspace/navigation'
 import { SectionsDialog } from '@/features/workspace/sections-dialog'
+import { TripHeading } from '@/features/workspace/trip-heading'
 import { CustomTitleEditor, SectionPanel } from '@/features/trip-sections/section-panel'
-
-function TripHeading({ trip }: { trip: Trip }) {
-  const { t, locale } = useLanguage()
-  const datedDays = trip.days.flatMap(day => day.date ? [day.date] : []).sort()
-  const first = datedDays.at(0)
-  const last = datedDays.at(-1)
-  const range = first && last ? (first === last ? formatDate(first, locale)
-    : formatDate(first, locale) + ' · ' + formatDate(last, locale)) : t('noDate')
-  return <div className="relative">
-    <header className="flex items-center justify-between gap-2 border-b border-border bg-card px-4 py-2 lg:absolute lg:top-4 lg:right-7 lg:z-10 lg:border-0 lg:bg-transparent lg:p-0">
-      <span className="lg:hidden"><Brand /></span>
-      <div className="flex flex-wrap items-center justify-end gap-1.5">
-        <SessionButton allowSignIn={false} />
-        {trip.access === 'owner' && <ShareTripDialog tripId={trip.id} />}
-      </div>
-    </header>
-    <section className="isolate grid min-h-44 content-between gap-3 bg-cover bg-center p-3.5 sm:p-6 lg:min-h-56 lg:px-7"
-      style={{ backgroundImage: 'linear-gradient(0deg,#f9e8c6 0%,#fff4cd30 65%,#33291215 100%),url(' + cover + ')' }}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <a href="/" className="inline-flex min-h-10 items-center gap-1.5 rounded-md bg-card px-2.5 py-1.5 text-xs font-semibold text-muted-foreground shadow-xs">
-          <ArrowLeft aria-hidden="true" className="size-4" /> {t('backToTrips')}
-        </a>
-        <div className="lg:mr-58"><LanguagePicker /></div>
-      </div>
-      <div className="min-w-0 pb-1 sm:pb-3">
-        <h1 className="text-2xl leading-tight font-bold wrap-break-word sm:text-4xl">{trip.title}</h1>
-        {trip.access !== 'owner' && <p className="mt-2 w-fit rounded-md bg-card px-2.5 py-1 text-xs font-semibold">{t(trip.access === 'viewer' ? 'readOnly' : 'editorAccess')}</p>}
-        <p className="mt-2 text-xs font-semibold sm:text-sm">{range}</p>
-      </div>
-    </section>
-  </div>
-}
 
 function Workspace({ trip, save, saveDay, deleteDay, deleteActivity, saveSettings, saveColumns, onImported, saveMember, deleteMember, saveSections }: {
   trip: Trip
@@ -144,11 +110,11 @@ function Workspace({ trip, save, saveDay, deleteDay, deleteActivity, saveSetting
     setSectionEditor({ sections: trip.sections, revision: trip.revision })
   }
 
-  return <div className="grid min-h-dvh min-w-0 lg:grid-cols-[16rem_minmax(0,1fr)]">
-    <WorkspaceNavigation trip={trip} active={active} manage={canEdit ? openSections : undefined} />
+  return <div className="grid min-h-dvh min-w-0 [--workspace-dock-height:64px] lg:grid-cols-[16rem_minmax(0,1fr)]">
+    <WorkspaceNavigation trip={trip} active={active} />
     <div className="min-w-0">
-      <TripHeading trip={trip} />
-      <main ref={content} className="px-2.5 pt-6 pb-[calc(8rem+env(safe-area-inset-bottom))] sm:px-6 md:pb-20 lg:pb-10 lg:px-7">
+      <TripHeading trip={trip} manage={canEdit ? openSections : undefined} />
+      <main ref={content} className="px-2.5 pt-6 pb-[calc(var(--workspace-dock-height)+5rem+env(safe-area-inset-bottom))] sm:px-6 md:pb-20 lg:pb-10 lg:px-7">
         <div data-workspace-panel hidden={active !== 'members'}><Members trip={trip} save={saveMember} remove={deleteMember} /></div>
         {active !== 'itinerary' && active !== 'members' && <div data-workspace-panel>
           <SectionPanel key={active} active={active} trip={trip} updated={onImported} />
@@ -161,7 +127,7 @@ function Workspace({ trip, save, saveDay, deleteDay, deleteActivity, saveSetting
                 <h2 tabIndex={-1} className="text-xl font-bold tracking-tight text-primary md:text-2xl">{t('dailyPlan')}</h2>
                 <p className="mt-1 text-sm text-muted-foreground">{t('dailyDescription')}</p>
               </div>
-              {canEdit && activityDay && <div className="fixed inset-x-0 bottom-[calc(49px+max(.25rem,env(safe-area-inset-bottom)))] z-10 flex flex-wrap items-center justify-end gap-2 border-t border-border bg-background px-3 py-2 md:static md:border-0 md:bg-transparent md:p-0">
+              {canEdit && activityDay && <div className="fixed inset-x-0 bottom-[calc(var(--workspace-dock-height)+env(safe-area-inset-bottom))] z-10 flex flex-wrap items-center justify-end gap-2 border-t border-border bg-background px-3 py-2 md:static md:border-0 md:bg-transparent md:p-0">
                 <ExcelImportDialog tripId={trip.id} days={trip.days} revision={trip.revision} onImported={onImported} />
                 <Button className="min-h-11 flex-1 font-bold md:flex-none"
                   onClick={event => openEditor({ dayId: activityDay.id, date: activityDay.date }, event.currentTarget)}><Plus /> {t('addActivity')}</Button>
@@ -199,7 +165,7 @@ function Workspace({ trip, save, saveDay, deleteDay, deleteActivity, saveSetting
         </div>
       </main>
     </div>
-    <WorkspaceNavigation mobile trip={trip} active={active} manage={canEdit ? openSections : undefined} />
+    <WorkspaceNavigation mobile trip={trip} active={active} />
     {canEdit && createCustom && <CustomTitleEditor trip={trip} updated={onImported}
       close={() => { setCreateCustom(false); requestAnimationFrame(() => manageTrigger.current?.focus()) }} />}
     {canEdit && sectionEditor && <SectionsDialog initial={sectionEditor.sections} trip={trip}

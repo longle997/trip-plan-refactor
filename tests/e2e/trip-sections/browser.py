@@ -1,5 +1,6 @@
 """Issue #7 HTTP + Chromium integration against synthetic local GoTrue/PostgreSQL."""
 import os
+import re
 import runpy
 from pathlib import Path
 from uuid import uuid4
@@ -13,11 +14,13 @@ COPY = {
     "en": dict(signin="Sign in", password="Password", lodging="Lodging", transport="Transport", favors="Favorites",
                add="Add lodging", name="Lodging", location="Location", phone="Phone", save="Save", edit="Edit entry",
                remove="Delete entry", rental="Rentals", food="Food", search="Search", manage="Manage sections",
-               custom="Add custom section", custom_title="Section name", add_row="Add row", item="Item", cancel="Cancel"),
+               custom="Add custom section", custom_title="Section name", add_row="Add row", item="Item", cancel="Cancel",
+               locale="Language", signout="Sign out", share="Share trip"),
     "vi": dict(signin="Đăng nhập", password="Mật khẩu", lodging="Khách sạn", transport="Di chuyển", favors="Yêu thích",
                add="Thêm khách sạn", name="Khách sạn", location="Địa điểm", phone="Điện thoại", save="Lưu", edit="Sửa mục",
                remove="Xóa mục", rental="Xe thuê", food="Ăn uống", search="Tìm kiếm", manage="Quản lý mục",
-               custom="Thêm mục tùy chỉnh", custom_title="Tên mục", add_row="Thêm dòng", item="Mục", cancel="Hủy"),
+               custom="Thêm mục tùy chỉnh", custom_title="Tên mục", add_row="Thêm dòng", item="Mục", cancel="Hủy",
+               locale="Ngôn ngữ", signout="Đăng xuất", share="Chia sẻ chuyến đi"),
 }
 
 
@@ -33,7 +36,7 @@ def run(playwright, browser, width, height, locale, lang):
     response = api.post(BASE + "/api/trips", data={
         "title": "QA · Đà Lạt 4 ngày", "startDate": "2027-02-12", "endDate": "2027-02-15",
     })
-    assert response.ok
+    assert response.ok, f"Trip creation failed: {response.status} {response.text()}"
     trip = response.json()
     url = f"{BASE}/trips/{trip['id']}"
     endpoint = f"{BASE}/api/trips/{trip['id']}"
@@ -65,6 +68,21 @@ def run(playwright, browser, width, height, locale, lang):
     text = lambda name: page.get_by_text(name, exact=True).filter(visible=True)
     button = lambda key: page.get_by_role("button", name=label[key], exact=True)
     expect(text("Pine Lodge")).to_be_visible()
+    language_box = page.get_by_role("combobox", name=label["locale"], exact=True).bounding_box()
+    assert language_box
+    for control in ("signout", "share"):
+        action = button(control).bounding_box()
+        assert action
+        assert (language_box["x"] + language_box["width"] <= action["x"]
+                or language_box["x"] >= action["x"] + action["width"]
+                or language_box["y"] + language_box["height"] <= action["y"]
+                or language_box["y"] >= action["y"] + action["height"]), (profile, control)
+        if mobile:
+            assert button(control).evaluate("""node => {
+              const b = node.getBoundingClientRect()
+              const point = document.elementFromPoint(b.x + b.width / 2, b.y - 3)
+              return point === node || node.contains(point)
+            }"""), (profile, control, "expanded mobile hit area")
     dialog = page.get_by_role("dialog")
     button("add").click()
     dialog.get_by_label(label["name"], exact=True).fill("Synthetic Hotel")
@@ -74,20 +92,26 @@ def run(playwright, browser, width, height, locale, lang):
     dialog.get_by_role("button", name=label["save"], exact=True).click()
     expect(text("Synthetic Hotel")).to_be_visible()
     page.screenshot(path=evidence / f"{profile}-lodging.png", animations="disabled")
-    selector = page.locator("summary").and_(page.locator('[aria-label$=": Synthetic Hotel"]')).filter(visible=True)
-    if mobile:
-        selector.tap()
-    else:
-        selector.click()
-    button("edit").click()
+    def entry_action(entry_name, key, *, card=False):
+        if mobile and card:
+            page.locator(f'summary[aria-label$=": {entry_name}"]').filter(visible=True).tap()
+            button(key).tap()
+        else:
+            row = page.get_by_role("row").filter(has_text=entry_name)
+            action = row.get_by_role("button", name=re.compile("^" + re.escape(label[key]) + r"(?:$|:)"))
+            if mobile:
+                action.tap()
+            else:
+                action.click()
+
+    entry_action("Synthetic Hotel", "edit", card=True)
     dialog.get_by_label(label["name"], exact=True).fill("Edited Hotel")
     dialog.get_by_role("button", name=label["save"], exact=True).click()
     expect(text("Edited Hotel")).to_be_visible()
     page.reload()
     expect(text("Edited Hotel")).to_be_visible()
     expect(text("Twin room")).to_be_visible()
-    page.locator('summary[aria-label$=": Edited Hotel"]').filter(visible=True).click()
-    button("remove").click()
+    entry_action("Edited Hotel", "remove", card=True)
     dialog.get_by_role("button", name=label["remove"], exact=True).click()
     expect(text("Edited Hotel")).to_have_count(0)
 
@@ -95,14 +119,17 @@ def run(playwright, browser, width, height, locale, lang):
     expect(text("Airport Shuttle")).to_be_visible()
     button("rental").click()
     expect(text("Lake Bike Rental")).to_be_visible()
+    expect(page.get_by_role("heading", name=label["rental"], exact=True)).to_be_visible()
     page.screenshot(path=evidence / f"{profile}-rental.png", animations="disabled")
 
     page.goto(url + "#favorites")
     expect(text("Vườn hoa")).to_be_visible()
+    expect(page.get_by_role("table")).to_have_count(0)
     page.get_by_role("searchbox", name=label["search"]).fill("vuon hoa")
     expect(text("Vườn hoa")).to_be_visible()
     button("food").click()
     expect(text("Chợ Đêm")).to_be_visible()
+    expect(page.get_by_role("table")).to_have_count(0)
     page.screenshot(path=evidence / f"{profile}-food.png", animations="disabled")
 
     button("manage").click()
@@ -127,14 +154,10 @@ def run(playwright, browser, width, height, locale, lang):
     expect(text("Pack a raincoat")).to_be_visible()
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     page.screenshot(path=evidence / f"{profile}-custom.png", animations="disabled")
-    custom_actions = page.locator('summary[aria-label$=": Pack a raincoat"]').filter(visible=True)
     if mobile:
         grid = page.get_by_role("table").locator("..")
         assert grid.evaluate("(node) => node.scrollWidth > node.clientWidth")
-        custom_actions.tap()
-    else:
-        custom_actions.click()
-    button("edit").click()
+    entry_action("Pack a raincoat", "edit")
     expect(dialog.get_by_label("Extra details", exact=True)).to_have_value("Checked")
     dialog.get_by_role("button", name=label["cancel"], exact=True).click()
 
