@@ -25,6 +25,7 @@ import { ExcelImportDialog } from '@/features/excel/excel-import-dialog'
 import { Members } from '@/features/workspace/members'
 import { useActiveSection, WorkspaceNavigation } from '@/features/workspace/navigation'
 import { SectionsDialog } from '@/features/workspace/sections-dialog'
+import { CustomTitleEditor, SectionPanel } from '@/features/trip-sections/section-panel'
 
 function TripHeading({ trip }: { trip: Trip }) {
   const { t, locale } = useLanguage()
@@ -83,6 +84,7 @@ function Workspace({ trip, save, saveDay, deleteDay, deleteActivity, saveSetting
     panel?.scrollIntoView({ block: 'start' })
   }, [active])
   const manageTrigger = useRef<HTMLButtonElement | null>(null)
+  const [createCustom, setCreateCustom] = useState(false)
   const [sectionEditor, setSectionEditor] = useState<{ sections: WorkspaceSection[]; revision: number }>()
   const [selected, setSelected] = useState<string | null>(trip.days[0]?.id ?? null)
   const [orderOverride, setOrder] = useState<PlanOrder>()
@@ -148,6 +150,9 @@ function Workspace({ trip, save, saveDay, deleteDay, deleteActivity, saveSetting
       <TripHeading trip={trip} />
       <main ref={content} className="px-2.5 pt-6 pb-[calc(8rem+env(safe-area-inset-bottom))] sm:px-6 md:pb-20 lg:pb-10 lg:px-7">
         <div data-workspace-panel hidden={active !== 'members'}><Members trip={trip} save={saveMember} remove={deleteMember} /></div>
+        {active !== 'itinerary' && active !== 'members' && <div data-workspace-panel>
+          <SectionPanel key={active} active={active} trip={trip} updated={onImported} />
+        </div>}
         <div data-workspace-panel hidden={active !== 'itinerary'}>
         <Card className="gap-0 overflow-hidden rounded-2xl border-border-subtle py-0">
           <CardContent className="grid min-w-0 gap-5 px-4 py-5 md:px-6 md:py-6">
@@ -195,7 +200,10 @@ function Workspace({ trip, save, saveDay, deleteDay, deleteActivity, saveSetting
       </main>
     </div>
     <WorkspaceNavigation mobile trip={trip} active={active} manage={canEdit ? openSections : undefined} />
-    {canEdit && sectionEditor && <SectionsDialog initial={sectionEditor.sections}
+    {canEdit && createCustom && <CustomTitleEditor trip={trip} updated={onImported}
+      close={() => { setCreateCustom(false); requestAnimationFrame(() => manageTrigger.current?.focus()) }} />}
+    {canEdit && sectionEditor && <SectionsDialog initial={sectionEditor.sections} trip={trip}
+      create={() => { setSectionEditor(undefined); setCreateCustom(true) }}
       close={() => { setSectionEditor(undefined); requestAnimationFrame(() => manageTrigger.current?.focus()) }}
       save={sections => saveSections(sections, sectionEditor.revision)} />}
     {canEdit && editor && <ActivityDialog editor={editor} columns={trip.columns} close={closeEditor} onSave={draft => save(editor, draft)}

@@ -53,7 +53,10 @@ class NavigationMembersTests(TestCase):
             "sections": sections, "expectedRevision": snapshot["revision"],
         })
         self.assertEqual(response.status_code, 200, response.text)
-        self.assertEqual(self.trip()["sections"], sections)
+        self.assertEqual(self.trip()["sections"], sections + [
+            {"id": "lodging", "visible": True}, {"id": "transport", "visible": True},
+            {"id": "favorites", "visible": True},
+        ])
         self.assertEqual(self.trip()["days"], snapshot["days"])
 
     def test_view_link_redacts_contact_and_stale_mutation_does_not_overwrite(self):

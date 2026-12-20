@@ -13,6 +13,7 @@ from .endpoints.session import router as session_router
 from .endpoints.local_access import LocalApiAccess, validate_frontend_origin
 from .migrate import require_current
 from .models.collaboration import Principal
+from .models.workspace_values import InvalidWorkspace
 from .repositories.collaboration import AccessDenied, CollaborationRepository
 from .repositories.database import PostgresDatabase, database_url
 from .repositories.itinerary import InvalidDay, MissingDay, PostgresItineraryRepository, RevisionConflict
@@ -66,7 +67,8 @@ def create_app(dsn: str | None = None, *, identity: Identity | None = None) -> F
     @app.exception_handler(InvalidImport)
     @app.exception_handler(InvalidDay)
     @app.exception_handler(InvalidColumn)
-    async def handle_invalid_import(_request: Request, error: InvalidImport | InvalidDay | InvalidEditor | InvalidColumn) -> JSONResponse:
+    @app.exception_handler(InvalidWorkspace)
+    async def handle_invalid_import(_request: Request, error: InvalidImport | InvalidDay | InvalidEditor | InvalidColumn | InvalidWorkspace) -> JSONResponse:
         return JSONResponse({"detail": str(error)}, status_code=422)
 
     @app.exception_handler(RevisionConflict)

@@ -4,6 +4,7 @@ from uuid import UUID, uuid4
 from ..models.itinerary import Activity, ActivityDraft, ActivityEdit, DayEdit, ItineraryColumnsEdit, ItineraryImport, ItineraryPreferences, Trip, TripAccess, TripDraft, TripSummary
 from ..models.itinerary import MemberEdit, SectionsEdit
 from ..models.navigation import Member
+from ..models.workspace import BuiltinColumnKind, CustomSection, CustomSectionEdit, EntryEdit, SectionEntry
 from ..repositories.collaboration import AccessDenied, EditorRole
 from ..repositories.itinerary import ItineraryRepository, MissingDay, Snapshot
 from ..utils.tokens import new_token, token_digest
@@ -46,9 +47,9 @@ class ItineraryService:
         return self._from_snapshot(snapshot)
 
     def _from_snapshot(self, snapshot: Snapshot) -> Trip:
-        summary, revision, days, mode, columns, members, sections = snapshot
+        summary, revision, days, mode, columns, members, sections, section_data = snapshot
         return Trip(**summary.model_dump(), revision=revision, itinerary_mode=mode, days=days, columns=columns,
-                    members=members, sections=sections)
+                    members=members, sections=sections, section_data=section_data)
 
     def save_member(self, trip_id: UUID, actor: UUID, draft: MemberEdit, member_id: UUID | None = None) -> Member:
         member = Member(id=member_id or uuid4(), name=draft.name, phone=draft.phone)
@@ -62,6 +63,31 @@ class ItineraryService:
 
     def update_sections(self, trip_id: UUID, actor: UUID, draft: SectionsEdit) -> None:
         self.repository.update_sections(trip_id, actor, draft.expected_revision, draft.sections)
+
+    def save_section_entry(self, trip_id: UUID, actor: UUID, draft: EntryEdit, entry_id: UUID | None = None) -> None:
+        entry = SectionEntry(id=entry_id or uuid4(), **draft.model_dump(exclude={"expected_revision"}))
+        if not self.repository.save_section_entry(
+            trip_id, actor, draft.expected_revision, entry, edit=entry_id is not None,
+        ):
+            raise NotFound("Workspace row or custom section not found.")
+
+    def delete_section_entry(self, trip_id: UUID, actor: UUID, revision: int, entry_id: UUID) -> None:
+        if not self.repository.delete_section_entry(trip_id, actor, revision, entry_id):
+            raise NotFound("Workspace row not found.")
+
+    def save_custom_section(
+        self, trip_id: UUID, actor: UUID, draft: CustomSectionEdit, section_id: UUID | None = None,
+    ) -> None:
+        section = CustomSection(id=section_id or uuid4(), title=draft.title, columns=draft.columns)
+        if not self.repository.save_custom_section(
+            trip_id, actor, draft.expected_revision, section, draft.confirm_removed_ids, edit=section_id is not None,
+        ):
+            raise NotFound("Custom section not found.")
+
+    def update_section_columns(
+        self, trip_id: UUID, actor: UUID, kind: BuiltinColumnKind, draft: ItineraryColumnsEdit,
+    ) -> None:
+        self.repository.update_section_columns(trip_id, actor, kind, draft)
 
     def update_preferences(self, trip_id: UUID, actor: UUID, draft: ItineraryPreferences) -> None:
         self.repository.update_preferences(trip_id, actor, draft)

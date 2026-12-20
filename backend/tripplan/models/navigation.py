@@ -1,9 +1,22 @@
-from typing import Annotated, Literal
+from typing import Annotated
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
 
-SectionId = Literal["itinerary", "members"]
+BUILTIN_SECTION_IDS = ("itinerary", "members", "lodging", "transport", "favorites")
+MAX_CUSTOM_SECTIONS = 24
+
+
+def section_identity(value: str) -> str:
+    if value in BUILTIN_SECTION_IDS:
+        return value
+    try:
+        return str(UUID(value))
+    except ValueError:
+        raise ValueError("An unknown section ID cannot appear in the workspace.") from None
+
+
+SectionId = Annotated[str, AfterValidator(section_identity)]
 
 
 class MemberFields(BaseModel):
@@ -23,4 +36,4 @@ class Section(BaseModel):
 
 
 def default_sections() -> list[Section]:
-    return [Section(id="itinerary", visible=True), Section(id="members", visible=True)]
+    return [Section(id=identity, visible=True) for identity in BUILTIN_SECTION_IDS]

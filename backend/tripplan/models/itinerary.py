@@ -5,15 +5,14 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 from ..utils.calendar import IsoDate
-from .navigation import Member, MemberFields, Section, default_sections
+from .columns import ColumnValue, ItineraryColumn
+from .common import RequestModel, Revision, RevisionCheck
+from .navigation import MAX_CUSTOM_SECTIONS, BUILTIN_SECTION_IDS, Member, MemberFields, Section, default_sections
+from .workspace import SectionData
 
 TripTitle = Annotated[str, StringConstraints(min_length=1, max_length=120, pattern=r"^[^\x00]*$")]
 ActivityTitle = Annotated[str, StringConstraints(min_length=1, max_length=160, pattern=r"^[^\x00]*$")]
 TimeText = Annotated[str, StringConstraints(pattern=r"^$|^([01][0-9]|2[0-3]):[0-5][0-9]$")]
-
-
-class RequestModel(BaseModel):
-    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
 
 class TripDraft(RequestModel):
@@ -30,26 +29,6 @@ class TripDraft(RequestModel):
 
 
 DayPart = Literal["morning", "afternoon", "evening"]
-ColumnKind = Literal["text", "time", "select", "location"]
-ColumnLabel = Annotated[str, StringConstraints(min_length=1, max_length=80, pattern=r"^[^\x00]*$")]
-ColumnValue = Annotated[str, StringConstraints(max_length=200, pattern=r"^[^\x00]*$")]
-
-
-class ItineraryColumn(RequestModel):
-    id: UUID
-    label: ColumnLabel
-    kind: ColumnKind
-    options: list[ColumnLabel] = Field(default_factory=list, max_length=24)
-
-    @model_validator(mode="after")
-    def validate_options(self) -> Self:
-        if (self.kind == "select") != bool(self.options):
-            raise ValueError("Only a selection column must have options.")
-        if len({value.casefold() for value in self.options}) != len(self.options):
-            raise ValueError("Options must be distinct.")
-        return self
-
-
 class ActivityDraft(RequestModel):
     model_config = ConfigDict(populate_by_name=True)
     day_part: DayPart | None = Field(default=None, alias="dayPart")
@@ -72,12 +51,12 @@ class MemberEdit(MemberFields, RevisionCheck):
 
 
 class SectionsEdit(RevisionCheck):
-    sections: list[Section] = Field(min_length=2, max_length=2)
+    sections: list[Section] = Field(min_length=2, max_length=len(BUILTIN_SECTION_IDS) + MAX_CUSTOM_SECTIONS)
 
     @model_validator(mode="after")
     def validate_sections(self) -> Self:
-        if {item.id for item in self.sections} != {item.id for item in default_sections()}:
-            raise ValueError("Section IDs must include every available section once.")
+        if len({item.id for item in self.sections}) != len(self.sections):
+            raise ValueError("Section IDs must be distinct.")
         if not any(item.visible for item in self.sections):
             raise ValueError("At least one section must stay visible.")
         return self
@@ -140,6 +119,7 @@ class Trip(TripSummary):
     columns: list[ItineraryColumn]
     members: list[Member] = Field(default_factory=list)
     sections: list[Section] = Field(default_factory=default_sections)
+    section_data: SectionData = Field(default_factory=SectionData, serialization_alias="sectionData")
 
 
 TripAccess = Literal["owner", "editor", "viewer"]

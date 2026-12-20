@@ -55,7 +55,22 @@ export interface TripPreferences {
   expectedRevision: number
 }
 
-export type SectionId = 'itinerary' | 'members'
+export type BuiltinSectionId = 'itinerary' | 'members' | 'lodging' | 'transport' | 'favorites'
+export type SectionId = BuiltinSectionId | `${string}-${string}-${string}-${string}-${string}`
+export type EntryKind = 'lodging' | 'ride' | 'rental' | 'check-in' | 'food' | 'custom'
+export interface SectionEntryDraft {
+  kind: EntryKind
+  sectionId: SectionId | null
+  values: Record<string, string>
+}
+export interface SectionEntry extends SectionEntryDraft { id: string }
+export interface CustomSection { id: SectionId; title: string; columns: ItineraryColumn[] }
+export type BuiltinColumnKind = 'lodging' | 'ride' | 'rental'
+export interface SectionData {
+  entries: SectionEntry[]
+  customSections: CustomSection[]
+  builtinColumns: Partial<Record<BuiltinColumnKind, ItineraryColumn[]>>
+}
 export interface WorkspaceSection { id: SectionId; visible: boolean }
 export interface MemberDraft { name: string; phone: string }
 export interface Member extends MemberDraft { id: string }
@@ -68,6 +83,7 @@ export interface Trip extends TripSummary {
   columns: ItineraryColumn[]
   members: Member[]
   sections: WorkspaceSection[]
+  sectionData: SectionData
 }
 
 

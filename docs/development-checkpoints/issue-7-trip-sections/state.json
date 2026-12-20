@@ -1,0 +1,1 @@
+{"issue":7,"base":"2b90a7592b82db31c122840ac5f4b1fbb7d735bc","stage":"verified_for_pull_request","verification":"57 Python tests, 27 frontend tests, build and four desktop/mobile Chromium profiles passed with local disposable Auth/PostgreSQL.","next":"Open a PR against main; leave issue open until merge. Continue #8 on the verified stack."}

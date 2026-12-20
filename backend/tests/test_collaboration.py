@@ -137,3 +137,25 @@ class CollaborationTests(TestCase):
         })
         self.assertEqual(response.status_code, 404)
         self.assertEqual(self.client.get(self.path, headers=self.owner).json()["members"], [member])
+
+    def test_editor_workspace_writes_are_revoked_and_never_exposed_to_unrelated_users(self):
+        self.grant().raise_for_status()
+        snapshot = self.client.get(self.path, headers=self.editor).raise_for_status().json()
+        draft = {
+            "kind": "lodging", "sectionId": None,
+            "values": {"name": "Nhà Thông", "location": "Đà Lạt", "phone": "0900000001"},
+            "expectedRevision": snapshot["revision"],
+        }
+        endpoint = self.path + "/section-entries"
+        self.assertEqual(self.client.post(endpoint, headers=self.other, json=draft).status_code, 404)
+        created = self.client.post(endpoint, headers=self.editor, json=draft).raise_for_status().json()
+        self.assertEqual(created["access"], "editor")
+        entry = created["sectionData"]["entries"][0]
+        self.client.request("DELETE", self.path + "/editors", headers=self.owner,
+                            json={"email": "editor@example.test"}).raise_for_status()
+        snapshot = self.client.get(self.path, headers=self.owner).raise_for_status().json()
+        self.assertEqual(self.client.request(
+            "DELETE", endpoint + "/" + entry["id"], headers=self.editor,
+            json={"confirm": True, "expectedRevision": snapshot["revision"]},
+        ).status_code, 404)
+        self.assertEqual(self.client.get(self.path, headers=self.owner).json()["sectionData"]["entries"], [entry])
