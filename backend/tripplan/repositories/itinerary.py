@@ -9,10 +9,12 @@ from psycopg.rows import DictRow
 from psycopg.types.json import Jsonb
 
 from ..models.itinerary import Activity, Day, ImportMode, ItineraryColumn, ItineraryColumnsEdit, ItineraryMode, ItineraryPreferences, TripAccess, TripSummary
+from ..models.navigation import Member, Section
 from ..utils.calendar import inclusive_dates
 from .collaboration import AccessDenied, EditorRole, lock_for, role_for
 from .database import PostgresDatabase
 from .itinerary_columns import check_values, load_columns, replace_columns
+from .navigation import insert_member, load_members, load_sections, remove_member, save_sections, update_member
 
 
 class RevisionConflict(Exception):
@@ -28,10 +30,13 @@ class InvalidDay(Exception):
 
 
 DayKey = date | UUID
-Snapshot = tuple[TripSummary, int, list[Day], ItineraryMode, list[ItineraryColumn]]
+Snapshot = tuple[TripSummary, int, list[Day], ItineraryMode, list[ItineraryColumn], list[Member], list[Section]]
 
 
 class ItineraryRepository(Protocol):
+    def save_member(self, trip_id: UUID, actor: UUID, revision: int, member: Member, *, edit: bool) -> bool: ...
+    def delete_member(self, trip_id: UUID, actor: UUID, revision: int, member_id: UUID) -> bool: ...
+    def update_sections(self, trip_id: UUID, actor: UUID, revision: int, sections: list[Section]) -> None: ...
     def list_trips(self, owner_id: UUID) -> Sequence[TripSummary]: ...
     def create_trip(self, trip: TripSummary, owner_id: UUID) -> None: ...
     def editor_role(self, trip_id: UUID, actor: UUID) -> EditorRole | None: ...
@@ -106,15 +111,15 @@ class PostgresItineraryRepository:
                     role = "viewer"
             if role is None:
                 raise AccessDenied
-            snapshot = self._snapshot(conn, trip_id)
+            snapshot = self._snapshot(conn, trip_id, include_contacts=role != "viewer")
             if snapshot is None:
                 raise AccessDenied
             return role, snapshot
 
     @staticmethod
-    def _snapshot(conn: Connection[DictRow], trip_id: UUID) -> Snapshot | None:
+    def _snapshot(conn: Connection[DictRow], trip_id: UUID, *, include_contacts: bool = True) -> Snapshot | None:
         trip = conn.execute(
-            "SELECT id, title, start_date, end_date, revision, itinerary_mode, itinerary_columns FROM trips WHERE id = %s", (trip_id,),
+            "SELECT id, title, start_date, end_date, revision, itinerary_mode, itinerary_columns, workspace_sections FROM trips WHERE id = %s", (trip_id,),
         ).fetchone()
         if trip is None:
             return None
@@ -134,6 +139,7 @@ class PostgresItineraryRepository:
         return (
             TripSummary.model_validate(trip), trip["revision"], list(days.values()), trip["itinerary_mode"],
             [ItineraryColumn.model_validate(item) for item in trip["itinerary_columns"]],
+            load_members(conn, trip_id, include_contacts=include_contacts), load_sections(trip["workspace_sections"]),
         )
 
     @staticmethod
@@ -165,6 +171,31 @@ class PostgresItineraryRepository:
         current, _ = lock_for(conn, trip_id, actor)
         if current != revision:
             raise RevisionConflict("The itinerary changed. Reload it before editing again.")
+
+    def save_member(self, trip_id: UUID, actor: UUID, revision: int, member: Member, *, edit: bool) -> bool:
+        with self.db.connect() as conn:
+            self._lock_revision(conn, trip_id, actor, revision)
+            if edit:
+                if not update_member(conn, trip_id, member):
+                    return False
+            else:
+                insert_member(conn, trip_id, member)
+            self._bump(conn, trip_id)
+            return True
+
+    def delete_member(self, trip_id: UUID, actor: UUID, revision: int, member_id: UUID) -> bool:
+        with self.db.connect() as conn:
+            self._lock_revision(conn, trip_id, actor, revision)
+            if not remove_member(conn, trip_id, member_id):
+                return False
+            self._bump(conn, trip_id)
+            return True
+
+    def update_sections(self, trip_id: UUID, actor: UUID, revision: int, sections: list[Section]) -> None:
+        with self.db.connect() as conn:
+            self._lock_revision(conn, trip_id, actor, revision)
+            save_sections(conn, trip_id, sections)
+            self._bump(conn, trip_id)
 
     def update_preferences(self, trip_id: UUID, actor: UUID, draft: ItineraryPreferences) -> None:
         with self.db.connect() as conn:

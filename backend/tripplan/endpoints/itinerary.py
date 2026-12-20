@@ -3,6 +3,8 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, Request, Response
 
+from ..models.itinerary import MemberEdit, SectionsEdit
+from ..models.navigation import Member
 from ..models.collaboration import EditorChange, EditorGrant
 from ..models.itinerary import (
     AccessibleTrip, Activity, ActivityDraft, ActivityEdit, ConfirmDelete, DayEdit, ItineraryColumnsEdit, ItineraryImport, ItineraryPreferences, Trip, TripAccess, TripDraft, TripSummary,
@@ -56,6 +58,29 @@ def get_trip(
 ) -> AccessibleTrip:
     collaboration.activate(user, trip_id)
     role, trip = service.accessible(trip_id, user.id if user else None, view_key)
+    return describe_access(trip, role)
+
+
+@router.post("/trips/{trip_id}/members", status_code=201)
+def add_member(trip_id: UUID, body: MemberEdit, service: Service, user: SignedIn) -> Member:
+    return service.save_member(trip_id, user.id, body)
+
+
+@router.put("/trips/{trip_id}/members/{member_id}")
+def edit_member(trip_id: UUID, member_id: UUID, body: MemberEdit, service: Service, user: SignedIn) -> Member:
+    return service.save_member(trip_id, user.id, body, member_id)
+
+
+@router.delete("/trips/{trip_id}/members/{member_id}", status_code=204)
+def delete_member(trip_id: UUID, member_id: UUID, body: ConfirmDelete, service: Service, user: SignedIn) -> Response:
+    service.delete_member(trip_id, user.id, member_id, body.expected_revision)
+    return Response(status_code=204)
+
+
+@router.put("/trips/{trip_id}/sections")
+def update_sections(trip_id: UUID, body: SectionsEdit, service: Service, user: SignedIn) -> AccessibleTrip:
+    service.update_sections(trip_id, user.id, body)
+    role, trip = service.accessible(trip_id, user.id, None)
     return describe_access(trip, role)
 
 

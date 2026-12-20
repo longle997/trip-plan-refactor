@@ -2,6 +2,8 @@ from datetime import date
 from uuid import UUID, uuid4
 
 from ..models.itinerary import Activity, ActivityDraft, ActivityEdit, DayEdit, ItineraryColumnsEdit, ItineraryImport, ItineraryPreferences, Trip, TripAccess, TripDraft, TripSummary
+from ..models.itinerary import MemberEdit, SectionsEdit
+from ..models.navigation import Member
 from ..repositories.collaboration import AccessDenied, EditorRole
 from ..repositories.itinerary import ItineraryRepository, MissingDay, Snapshot
 from ..utils.tokens import new_token, token_digest
@@ -44,8 +46,22 @@ class ItineraryService:
         return self._from_snapshot(snapshot)
 
     def _from_snapshot(self, snapshot: Snapshot) -> Trip:
-        summary, revision, days, mode, columns = snapshot
-        return Trip(**summary.model_dump(), revision=revision, itinerary_mode=mode, days=days, columns=columns)
+        summary, revision, days, mode, columns, members, sections = snapshot
+        return Trip(**summary.model_dump(), revision=revision, itinerary_mode=mode, days=days, columns=columns,
+                    members=members, sections=sections)
+
+    def save_member(self, trip_id: UUID, actor: UUID, draft: MemberEdit, member_id: UUID | None = None) -> Member:
+        member = Member(id=member_id or uuid4(), name=draft.name, phone=draft.phone)
+        if not self.repository.save_member(trip_id, actor, draft.expected_revision, member, edit=member_id is not None):
+            raise NotFound("Trip member not found.")
+        return member
+
+    def delete_member(self, trip_id: UUID, actor: UUID, member_id: UUID, revision: int) -> None:
+        if not self.repository.delete_member(trip_id, actor, revision, member_id):
+            raise NotFound("Trip member not found.")
+
+    def update_sections(self, trip_id: UUID, actor: UUID, draft: SectionsEdit) -> None:
+        self.repository.update_sections(trip_id, actor, draft.expected_revision, draft.sections)
 
     def update_preferences(self, trip_id: UUID, actor: UUID, draft: ItineraryPreferences) -> None:
         self.repository.update_preferences(trip_id, actor, draft)

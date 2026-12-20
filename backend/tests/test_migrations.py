@@ -23,7 +23,7 @@ class MigrationTests(TestCase):
         self.assertEqual(migrate(db, 2), (1, 2))
         self.assertEqual(migrate(db, 3), (1, 2, 3))
         self.assertEqual(migrate(db, 4), (1, 2, 3, 4))
-        self.assertEqual(migrate(db, 8), (1, 2, 3, 4, 5, 6, 7, 8))
+        self.assertEqual(migrate(db, 9), (1, 2, 3, 4, 5, 6, 7, 8, 9))
         require_current(db)
         with db.connect() as conn:
             self.assertEqual(conn.execute("SELECT itinerary_mode FROM trips").fetchone()["itinerary_mode"], "grouped")
@@ -78,4 +78,17 @@ class MigrationTests(TestCase):
             migrate(db, 6)
         with db.connect() as conn:
             self.assertEqual(conn.execute("SELECT day_part FROM activities").fetchone()["day_part"], "evening")
-        self.assertEqual(status(db)[-1], 8)
+        self.assertEqual(status(db)[-1], 9)
+
+    def test_downgrade_refuses_to_discard_roster_rows(self):
+        db = PostgresDatabase(create_schema(self))
+        trip = "10000000-0000-0000-0000-000000000003"
+        with db.connect() as conn:
+            conn.execute("INSERT INTO trips (id, title, start_date, end_date) VALUES (%s, 'Saved', '2027-01-01', '2027-01-01')", (trip,))
+            conn.execute("INSERT INTO trip_members (id, trip_id, name) VALUES (%s, %s, 'An')",
+                         ("10000000-0000-0000-0000-000000000004", trip))
+        with self.assertRaisesRegex(RaiseException, "discard member or navigation data"):
+            migrate(db, 8)
+        with db.connect() as conn:
+            self.assertEqual(conn.execute("SELECT name FROM trip_members").fetchone()["name"], "An")
+        self.assertEqual(status(db)[-1], 9)

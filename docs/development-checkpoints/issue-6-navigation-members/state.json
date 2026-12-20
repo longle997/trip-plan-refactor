@@ -1,7 +1,7 @@
 {
   "issue": 6,
   "base": "c8063d00a3d70ae78d022800896a6e5a9ad896c1",
-  "stage": "red_confirmed",
-  "verification": "Two expected 404-versus-success failures on real disposable PostgreSQL: member creation and section preferences have no route yet.",
-  "next": "Implement locked, revision-checked member CRUD and section preferences; test editor/viewer privacy, then build bilingual desktop/mobile navigation and member forms."
+  "stage": "backend_checkpoint",
+  "verification": "Disposable PostgreSQL regression: 45 passed and 1 skipped (live Auth/restart fixture not run). Separate migration run: 4 passed, including the new migration 0009 downgrade-guard case added after the full run started.",
+  "next": "Build bilingual desktop sidebar, mobile dock, and roster table/cards and forms, then test editor/viewer and navigation in desktop and mobile Chromium against disposable Auth and PostgreSQL before opening a PR."
 }

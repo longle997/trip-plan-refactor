@@ -55,3 +55,31 @@ class NavigationMembersTests(TestCase):
         self.assertEqual(response.status_code, 200, response.text)
         self.assertEqual(self.trip()["sections"], sections)
         self.assertEqual(self.trip()["days"], snapshot["days"])
+
+    def test_view_link_redacts_contact_and_stale_mutation_does_not_overwrite(self):
+        revision = self.trip()["revision"]
+        data = {"name": "An", "phone": "0700000000", "expectedRevision": revision}
+        member = self.client.post(self.path + "/members", json=data).raise_for_status().json()
+        current = self.trip()["revision"]
+        path = self.path + "/members/" + member["id"]
+        self.assertEqual(self.client.put(path, json={**data, "name": "Stale"}).status_code, 409)
+        share = self.client.post(self.path + "/share-link").raise_for_status().json()["key"]
+        with TestClient(self.client.app, base_url="http://localhost", client=("127.0.0.1", 0)) as anonymous:
+            view = anonymous.get(self.path, headers={"X-Trip-View-Key": share}).raise_for_status().json()
+            self.assertEqual(view["access"], "viewer")
+            self.assertEqual(view["members"], [{**member, "phone": ""}])
+            self.assertEqual(anonymous.put(path, json={**data, "expectedRevision": current},
+                                           headers={"X-Trip-View-Key": share}).status_code, 401)
+        self.assertEqual(self.trip()["members"], [member])
+
+    def test_section_changes_cannot_hide_every_section_or_reuse_ids(self):
+        snapshot = self.trip()
+        for sections in (
+            [{"id": "itinerary", "visible": False}, {"id": "members", "visible": False}],
+            [{"id": "itinerary", "visible": True}, {"id": "itinerary", "visible": False}],
+        ):
+            response = self.client.put(self.path + "/sections", json={
+                "expectedRevision": snapshot["revision"], "sections": sections,
+            })
+            self.assertEqual(response.status_code, 422)
+        self.assertEqual(self.trip(), snapshot)
