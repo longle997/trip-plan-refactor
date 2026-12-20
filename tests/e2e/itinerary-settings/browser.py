@@ -96,6 +96,12 @@ def test_profile(playwright, browser, name, width, height, locale, labels):
         assert urlsplit(map_link.get_attribute("href")).hostname == "www.google.com"
         button = lambda key: page.get_by_role("button", name=labels[key], exact=True)
         dialog = page.get_by_role("dialog")
+
+        def open_tools():
+            toggle = page.get_by_role("button", name="Công cụ lịch trình", exact=True)
+            if width < 500 and toggle.get_attribute("aria-expanded") == "false":
+                toggle.click()
+
         button("all").click()
         expect(page.get_by_text("Tuyền Lâm", exact=True)).to_be_visible()
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
@@ -114,9 +120,10 @@ def test_profile(playwright, browser, name, width, height, locale, labels):
         expect(dialog).to_be_visible()
         dialog.locator("#activity-title").fill("Chợ đêm · added without date")
         dialog.locator("#activity-day-part").select_option("evening")
-        button("save_activity").click()
+        dialog.get_by_role("button", name=labels["add_activity"], exact=True).click()
         expect(page.get_by_text("Chợ đêm · added without date", exact=True)).to_be_visible()
 
+        open_tools()
         button("settings").click()
         dialog.get_by_label(labels["date"], exact=True).fill("2027-02-19")
         button("save").click()
@@ -148,6 +155,7 @@ def test_profile(playwright, browser, name, width, height, locale, labels):
         assert [item["id"] for item in api.get(endpoint).json()["days"]] == [item["id"] for item in trip["days"]]
         expect(page.get_by_text("Tuyền Lâm", exact=True)).to_be_visible()
 
+        open_tools()
         button("settings_trip").click()
         dialog.locator("#itinerary-trip-name").fill("Đà Lạt · phiên bản mới")
         dialog.locator("#itinerary-default-mode").select_option("chronological")
@@ -159,6 +167,7 @@ def test_profile(playwright, browser, name, width, height, locale, labels):
         expect(page.get_by_role("heading", name="Đà Lạt · phiên bản mới")).to_be_visible()
         expect(button("clock")).to_have_attribute("aria-pressed", "true")
 
+        open_tools()
         button("columns").click()
         button("add_column").click()
         dialog.get_by_label(labels["column_name"] + " 1", exact=True).fill("Meeting point")

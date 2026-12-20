@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { Share2 } from 'lucide-react'
+import { ArrowUpRight } from 'lucide-react'
 import { tripApi } from '@/shared/lib/api'
 import { useLanguage } from '@/shared/lib/i18n'
 import type { MessageKey } from '@/shared/lib/messages'
@@ -60,7 +60,11 @@ export function ShareTripDialog({ tripId }: { tripId: string }) {
 
   return <Dialog onOpenChange={() => { setNotice(undefined); setConfirmRotate(false); setShowEditors(false) }}>
     <DialogTrigger asChild>
-      <Button size="sm" className="min-h-10 px-2.5 sm:px-3"><Share2 className="hidden sm:block" />{t('shareTrip')}</Button>
+      <Button size="sm" aria-label={t('shareTrip')} className="min-h-10 px-2.5 sm:px-3">
+        <ArrowUpRight aria-hidden="true" className="hidden lg:block" />
+        <span aria-hidden="true" className="lg:hidden">{t('shareShort')}</span>
+        <span aria-hidden="true" className="hidden lg:inline">{t('shareTrip')}</span>
+      </Button>
     </DialogTrigger>
     <DialogContent closeLabel={t('close')} className="max-h-[90dvh] overflow-y-auto bg-card">
       <DialogHeader>

@@ -59,10 +59,10 @@ try {
         return r.json()
       }
       const fillActivity = async ([title, time, location, notes]) => {
-        await label('Activity title', modal).fill(title)
-        await label('Time', modal).fill(time)
-        await label('Location', modal).fill(location)
-        await label('Notes', modal).fill(notes)
+        await modal.locator('#activity-title').fill(title)
+        await modal.locator('#activity-time').fill(time)
+        await modal.locator('#activity-location').fill(location)
+        await modal.locator('#activity-notes').fill(notes)
       }
 
       async function signIn(target) {
@@ -122,7 +122,7 @@ try {
         await button('Add activity').click()
         await fillActivity(values)
         const added = wait('POST', /\/days\/\d{4}-\d{2}-\d{2}\/activities$/)
-        await button('Save activity', modal).click()
+        await button('Add activity', modal).click()
         const saved = await verify(added, 201)
         assert.equal(saved.title, values[0])
         assert.equal(saved.location, values[2])
@@ -159,7 +159,7 @@ try {
         })
       }
       await button('Edit activity').click()
-      await label('Notes', modal).fill('Arrive 45 minutes early')
+      await modal.locator('#activity-notes').fill('Arrive 45 minutes early')
       const updated = wait('PUT', /\/activities\/[^/]+$/)
       await button('Save activity', modal).click()
       assert.equal((await verify(updated, 200)).notes, 'Arrive 45 minutes early')
@@ -177,7 +177,7 @@ try {
       // A second request saves after the form opens. The stale browser edit
       // must not overwrite it or dismiss the editor and lose the user's draft.
       await button('Edit activity').click()
-      await label('Notes', modal).fill('Unsaved conflicting note')
+      await modal.locator('#activity-notes').fill('Unsaved conflicting note')
       const firstDay = persisted.days[0]
       const row = firstDay.activities[0]
       const activityUrl = new URL(tripsPath + '/' + initial.id + '/days/' + firstDay.date +
@@ -191,7 +191,7 @@ try {
       await button('Save activity', modal).click()
       assert.equal((await stale).status(), 409)
       await modal.getByRole('alert').filter({ hasText: 'The itinerary changed' }).waitFor()
-      assert.equal(await label('Notes', modal).inputValue(), 'Unsaved conflicting note')
+      assert.equal(await modal.locator('#activity-notes').inputValue(), 'Unsaved conflicting note')
       assert.equal(await button('Save activity', modal).isDisabled(), true)
       await shot('stale-edit-blocked')
       await button('Cancel', modal).click()

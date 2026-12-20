@@ -1,10 +1,11 @@
 import { TripAttachmentScope } from '@/features/attachments/trip-attachments'
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { Columns3, Clock3, Plus, Settings2, Sunrise } from 'lucide-react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { ChevronDown, Columns3, Clock3, Plus, Settings2, Sunrise } from 'lucide-react'
 import { tripApi } from '@/shared/lib/api'
 import type { ActivityDraft, ItineraryColumnsEdit, MemberDraft, PollCategory, Trip, TripPreferences, WorkspaceSection } from '@/shared/lib/contracts'
 import { useLanguage } from '@/shared/lib/i18n'
 import { useResource } from '@/shared/lib/use-resource'
+import { cn } from '@/shared/lib/utils'
 import { Brand } from '@/shared/ui/brand'
 import { Button } from '@/shared/ui/button'
 import { Card, CardContent } from '@/shared/ui/card'
@@ -21,6 +22,7 @@ import { useSession } from '@/features/session/session-provider'
 import { ExcelImportDialog } from '@/features/excel/excel-import-dialog'
 
 import { Members } from '@/features/workspace/members'
+import { WorkspaceActionBar } from '@/features/workspace/workspace-action-bar'
 import { useActiveSection, WorkspaceNavigation } from '@/features/workspace/navigation'
 import { SectionsDialog } from '@/features/workspace/sections-dialog'
 import { TripHeading } from '@/features/workspace/trip-heading'
@@ -51,6 +53,8 @@ function Workspace({ trip, viewKey, save, saveDay, deleteDay, deleteActivity, sa
   const [createCustom, setCreateCustom] = useState(false)
   const [sectionEditor, setSectionEditor] = useState<{ sections: WorkspaceSection[]; revision: number }>()
   const [selected, setSelected] = useState<string | null>(trip.days[0]?.id ?? null)
+  const [toolsOpen, setToolsOpen] = useState(false)
+  const toolsId = useId()
   const [orderOverride, setOrder] = useState<PlanOrder>()
   const order = orderOverride ?? trip.itineraryMode
   const [columnsEditor, setColumnsEditor] = useState<ColumnsEditor>()
@@ -78,7 +82,7 @@ function Workspace({ trip, viewKey, save, saveDay, deleteDay, deleteActivity, sa
     else if (editor?.prefillTitle && canEdit) return
     const panel = content.current?.querySelector<HTMLElement>('[data-workspace-panel]:not([hidden])')
     panel?.querySelector<HTMLElement>('h2')?.focus({ preventScroll: true })
-    panel?.scrollIntoView({ block: 'start' })
+    window.scrollTo({ top: 0, behavior: 'instant' })
   }, [active, canEdit, editor?.prefillTitle, sectionPrefill])
 
   function usePollOption(category: PollCategory, name: string) {
@@ -158,39 +162,47 @@ function Workspace({ trip, viewKey, save, saveDay, deleteDay, deleteActivity, sa
         <div data-workspace-panel hidden={active !== 'itinerary'}>
         <Card className="gap-0 overflow-hidden rounded-2xl border-border-subtle py-0">
           <CardContent className="grid min-w-0 gap-5 px-4 py-5 md:px-6 md:py-6">
-            <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="flex items-start justify-between gap-3">
               <div>
                 <h2 tabIndex={-1} className="text-xl font-bold tracking-tight text-primary md:text-2xl">{t('dailyPlan')}</h2>
-                <p className="mt-1 text-sm text-muted-foreground">{t('dailyDescription')}</p>
+                <p className="mt-1 text-sm text-muted-foreground">{t(canEdit ? 'dailyDescription' : 'itineraryViewerDescription')}</p>
               </div>
-              {canEdit && activityDay && <div className="fixed inset-x-0 bottom-[calc(var(--workspace-dock-height)+env(safe-area-inset-bottom))] z-10 flex flex-wrap items-center justify-end gap-2 border-t border-border bg-background px-3 py-2 md:static md:border-0 md:bg-transparent md:p-0">
-                <ExcelImportDialog tripId={trip.id} revision={trip.revision} onImported={onImported} />
-                <Button ref={addActivityTrigger} className="min-h-11 flex-1 font-bold md:flex-none"
-                  onClick={event => openEditor({ dayId: activityDay.id, date: activityDay.date }, event.currentTarget)}><Plus /> {t('addActivity')}</Button>
-              </div>}
+              {canEdit && <Button type="button" variant="outline" size="icon" aria-label={t('itineraryTools')}
+                aria-expanded={toolsOpen} aria-controls={toolsId} className="size-11 border-border-subtle bg-card md:hidden"
+                onClick={() => setToolsOpen(open => !open)}>
+                <ChevronDown aria-hidden="true" className={cn(toolsOpen && 'rotate-180')} />
+              </Button>}
+              {canEdit && <WorkspaceActionBar className="justify-end">
+                <Button ref={addDayTrigger} variant="outline" className="min-h-11 flex-1 border-border-subtle bg-card text-xs md:flex-none md:text-sm" disabled={trip.days.length >= 366}
+                  onClick={event => openDayEditor(undefined, event.currentTarget)}><Plus aria-hidden="true" />{t('addDay')}</Button>
+                {activityDay && <Button ref={addActivityTrigger} className="min-h-11 flex-1 text-xs md:flex-none md:text-sm"
+                  onClick={event => openEditor({ dayId: activityDay.id, date: activityDay.date }, event.currentTarget)}><Plus aria-hidden="true" />{t('addActivity')}</Button>}
+              </WorkspaceActionBar>}
             </div>
-            <div className="grid min-w-0 gap-3 xl:flex xl:flex-wrap">
-              <DayNavigation days={trip.days} selectedDayId={currentDay?.id ?? null} onSelect={setSelected} />
-              <div role="group" aria-label={t('activityListFormat')} className="flex min-w-0 items-center gap-1.5 rounded-xl bg-muted p-1.5 xl:self-start">
-                <Button aria-pressed={order === 'grouped'} variant={order === 'grouped' ? 'default' : 'ghost'}
-                  className="min-h-11 flex-1" onClick={() => setOrder('grouped')}><Sunrise />{t('grouped')}</Button>
-                <Button aria-pressed={order === 'chronological'} variant={order === 'chronological' ? 'default' : 'ghost'}
-                  className="min-h-11 flex-1" onClick={() => setOrder('chronological')}><Clock3 />{t('chronological')}</Button>
-              </div>
-            </div>
-            {canEdit && <div className="flex flex-wrap gap-2">
-              <Button ref={addDayTrigger} variant="outline" className="min-h-11" disabled={trip.days.length >= 366}
-                onClick={event => openDayEditor(undefined, event.currentTarget)}><Plus aria-hidden="true" />{t('addDay')}</Button>
-              <Button variant="outline" className="min-h-11" onClick={event => {
+            {canEdit && <div id={toolsId} className={cn(
+              'flex flex-wrap gap-2 rounded-xl border border-border-subtle bg-muted p-2 md:border-0 md:bg-transparent md:p-0',
+              !toolsOpen && 'hidden md:flex',
+            )}>
+              <Button variant="outline" className="min-h-11 border-border-subtle bg-card" onClick={event => {
                 editorTrigger.current = event.currentTarget
                 setPreferences({ title: trip.title, itineraryMode: trip.itineraryMode, expectedRevision: trip.revision })
               }}><Settings2 aria-hidden="true" />{t('tripSettings')}</Button>
-              <Button variant="outline" className="min-h-11" onClick={event => openColumns(event.currentTarget)}>
+              <Button variant="outline" className="min-h-11 border-border-subtle bg-card" onClick={event => openColumns(event.currentTarget)}>
                 <Columns3 aria-hidden="true" />{t('manageColumns')}
               </Button>
-              {currentDay && <Button variant="outline" className="min-h-11"
+              {currentDay && <Button variant="outline" className="min-h-11 border-border-subtle bg-card"
                 onClick={event => openDayEditor(currentDay, event.currentTarget)}><Settings2 aria-hidden="true" />{t('daySettings')}</Button>}
+              <ExcelImportDialog tripId={trip.id} revision={trip.revision} onImported={onImported} />
             </div>}
+            <div className="mt-4 grid min-w-0 gap-3 md:mt-0 xl:flex xl:flex-wrap">
+              <DayNavigation days={trip.days} selectedDayId={currentDay?.id ?? null} onSelect={setSelected} />
+              <div role="group" aria-label={t('activityListFormat')} className="flex min-w-0 items-center gap-1 rounded-xl border border-border/50 bg-muted p-1 xl:self-start">
+                <Button aria-pressed={order === 'grouped'} variant={order === 'grouped' ? 'default' : 'ghost'}
+                  className="min-h-11 flex-1 text-xs font-semibold md:text-sm" onClick={() => setOrder('grouped')}><Sunrise />{t('grouped')}</Button>
+                <Button aria-pressed={order === 'chronological'} variant={order === 'chronological' ? 'default' : 'ghost'}
+                  className="min-h-11 flex-1 text-xs font-semibold md:text-sm" onClick={() => setOrder('chronological')}><Clock3 />{t('chronological')}</Button>
+              </div>
+            </div>
             {displayDays.map(day => <DayPlan key={day.id} day={day} columns={trip.columns}
               editColumn={canEdit ? (id, trigger) => openColumns(trigger, id) : undefined}
               number={!currentDay ? trip.days.indexOf(day) + 1 : undefined} order={order}
@@ -208,7 +220,7 @@ function Workspace({ trip, viewKey, save, saveDay, deleteDay, deleteActivity, sa
       create={() => { setSectionEditor(undefined); setCreateCustom(true) }}
       close={() => { setSectionEditor(undefined); requestAnimationFrame(() => manageTrigger.current?.focus()) }}
       save={sections => saveSections(sections, sectionEditor.revision)} />}
-    {active === 'itinerary' && canEdit && editor && <ActivityDialog editor={editor} columns={trip.columns} close={closeEditor} onSave={draft => save(editor, draft)}
+    {active === 'itinerary' && canEdit && editor && <ActivityDialog editor={editor} dayNumber={trip.days.findIndex(day => day.id === editor.dayId) + 1} columns={trip.columns} close={closeEditor} onSave={draft => save(editor, draft)}
       onDelete={editor.activity ? () => deleteActivity(editor) : undefined} />}
     {canEdit && columnsEditor && <ColumnsDialog editor={columnsEditor} close={closeColumns} save={saveColumns} />}
     {canEdit && preferences && <TripSettingsDialog initial={preferences} close={closePreferences}

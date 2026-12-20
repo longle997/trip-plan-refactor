@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from 'react'
+import { Plus } from 'lucide-react'
+import { cn } from '@/shared/lib/utils'
 import { ApiError } from '@/shared/lib/api'
 import type { Activity, ActivityDraft, ItineraryColumn } from '@/shared/lib/contracts'
-import { formatDate } from '@/shared/lib/dates'
 import { useLanguage } from '@/shared/lib/i18n'
 import type { MessageKey } from '@/shared/lib/messages'
 import { Button } from '@/shared/ui/button'
@@ -10,6 +11,7 @@ import { Input } from '@/shared/ui/input'
 import { Label } from '@/shared/ui/label'
 import { Textarea } from '@/shared/ui/textarea'
 import { validateActivity } from './activity-form'
+import { formatNavigationDate } from './navigation-date'
 
 export interface ActivityEditor {
   dayId: string
@@ -19,8 +21,9 @@ export interface ActivityEditor {
   revision?: number
 }
 
-export function ActivityDialog({ editor, close, onSave, onDelete, columns }: {
+export function ActivityDialog({ editor, dayNumber, close, onSave, onDelete, columns }: {
   editor: ActivityEditor
+  dayNumber: number
   columns: ItineraryColumn[]
   close: () => void
   onSave: (draft: ActivityDraft) => Promise<void>
@@ -32,6 +35,11 @@ export function ActivityDialog({ editor, close, onSave, onDelete, columns }: {
   const values = editor.activity
   const [confirming, setConfirming] = useState(false)
   const stale = error === 'staleActivity'
+  const field = 'min-h-[41px] rounded-lg border-border-subtle bg-card shadow-none sm:min-h-10'
+  const label = 'gap-0.5 text-xs font-semibold text-muted-foreground'
+  const scheduledDay = editor.date
+    ? `${t('day')} ${dayNumber} · ${formatNavigationDate(editor.date, locale)}`
+    : t('noDate')
 
   async function remove() {
     if (!onDelete || pending || stale) return
@@ -75,62 +83,76 @@ export function ActivityDialog({ editor, close, onSave, onDelete, columns }: {
   }
 
   return <Dialog open onOpenChange={open => { if (!open && !pending) close() }}>
-    <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto bg-card" showCloseButton={!pending} closeLabel={t("close")}
+    <DialogContent
+      className="max-h-[calc(100dvh-1rem)] gap-0 overflow-y-auto overscroll-contain rounded-2xl border-border-subtle bg-card p-6 shadow-none sm:max-w-[28.75rem] max-sm:top-auto max-sm:bottom-0 max-sm:max-w-full max-sm:translate-y-0 max-sm:rounded-b-none max-sm:px-4 max-sm:pt-5 max-sm:pb-[max(1rem,env(safe-area-inset-bottom))] [&>[data-slot=dialog-close]]:grid [&>[data-slot=dialog-close]]:size-11 [&>[data-slot=dialog-close]]:place-items-center [&>[data-slot=dialog-close]]:rounded-lg [&>[data-slot=dialog-close]]:border [&>[data-slot=dialog-close]]:border-border-subtle [&>[data-slot=dialog-close]]:bg-card sm:[&>[data-slot=dialog-close]]:size-8"
+      overlayClassName="bg-foreground/35"
+      showCloseButton={!pending} closeLabel={t("close")}
+      onOpenAutoFocus={event => {
+        if (!(event.target instanceof HTMLElement)) return
+        event.preventDefault()
+        event.target.focus({ preventScroll: true })
+      }}
       onEscapeKeyDown={event => { if (pending) event.preventDefault() }}
       onPointerDownOutside={event => { if (pending) event.preventDefault() }}>
-      <DialogHeader>
-        <DialogTitle>{t(values ? 'editActivity' : 'addActivity')}</DialogTitle>
-        <DialogDescription>{t('dateToSchedule')}: {editor.date ? formatDate(editor.date, locale) : t('noDate')}</DialogDescription>
+      <DialogHeader className="mb-7 pr-12 text-left sm:mb-5">
+        <DialogTitle className={cn('text-2xl leading-tight font-normal', values && 'font-serif')}>
+          {t(values ? 'editActivity' : 'addActivity')}
+        </DialogTitle>
+        <DialogDescription className="sr-only">{t('dateToSchedule')}: {scheduledDay}</DialogDescription>
       </DialogHeader>
-      <form className="grid gap-4" onSubmit={submit}>
-        <div className="grid gap-2">
-          <Label htmlFor="activity-title">{t('activityTitle')}</Label>
-          <Input id="activity-title" name="title" required maxLength={160} defaultValue={values?.title ?? editor.prefillTitle} disabled={pending} />
+      <form className="grid gap-3.5" onSubmit={submit}>
+        <div className="grid gap-1.5">
+          <Label htmlFor="activity-date" className={label}>{t('day')}<span aria-hidden="true" className="text-destructive">*</span></Label>
+          <Input id="activity-date" className={field} readOnly tabIndex={-1} value={scheduledDay} />
         </div>
-        <div className="grid gap-2">
-          <Label htmlFor="activity-day-part">{t('activityDayPart')}</Label>
+        <div className="grid gap-1.5">
+          <Label htmlFor="activity-day-part" className={label}>{t('activityFormPart')}</Label>
           <select id="activity-day-part" name="dayPart" defaultValue={values?.dayPart ?? ''} disabled={pending}
-            className="h-11 rounded-md border border-input bg-background px-3 text-sm focus-visible:ring-2 focus-visible:ring-ring">
+            className={cn('w-full border px-3 text-base focus-visible:ring-2 focus-visible:ring-ring sm:text-sm', field)}>
             <option value="">{t('automaticDayPart')}</option>
             <option value="morning">{t('morning')}</option>
             <option value="afternoon">{t('afternoon')}</option>
             <option value="evening">{t('evening')}</option>
           </select>
         </div>
-        <div className="grid min-w-0 gap-2">
-          <Label htmlFor="activity-time">{t('time')}</Label>
-          <Input id="activity-time" name="time" type="time" defaultValue={values?.time} disabled={pending} />
+        <div className="grid min-w-0 gap-1.5">
+          <Label htmlFor="activity-time" className={label}>{t('activityFormStart')} <span aria-hidden="true" className="font-normal">· {t('optionalField')}</span></Label>
+          <Input id="activity-time" className={field} name="time" type="time" defaultValue={values?.time} disabled={pending} />
         </div>
-        <div className="grid gap-2">
-          <Label htmlFor="activity-location">{t('location')}</Label>
-          <Input id="activity-location" name="location" maxLength={200} defaultValue={values?.location} disabled={pending} />
+        <div className="grid gap-1.5">
+          <Label htmlFor="activity-location" className={label}>{t('location')}</Label>
+          <Input id="activity-location" className={field} name="location" maxLength={200} defaultValue={values?.location} disabled={pending} />
         </div>
-        <div className="grid gap-2">
-          <Label htmlFor="activity-notes">{t('notes')}</Label>
-          <Textarea id="activity-notes" name="notes" maxLength={2000} defaultValue={values?.notes} disabled={pending} />
+        <div className="grid gap-1.5">
+          <Label htmlFor="activity-title" className={label}>{t('activityFormName')}<span aria-hidden="true" className="text-destructive">*</span></Label>
+          <Input id="activity-title" className={field} name="title" required maxLength={160} defaultValue={values?.title ?? editor.prefillTitle} disabled={pending} />
+        </div>
+        <div className="grid gap-1.5">
+          <Label htmlFor="activity-notes" className={label}>{t('notes')} <span aria-hidden="true" className="font-normal">· {t('optionalField')}</span></Label>
+          <Textarea id="activity-notes" className={cn(field, 'min-h-20')} name="notes" maxLength={2000} defaultValue={values?.notes} disabled={pending} />
         </div>
         {columns.map(column => {
           const id = 'column-' + column.id
           const value = values?.customValues?.[column.id] ?? ''
-          return <div key={column.id} className="grid min-w-0 gap-2">
-            <Label htmlFor={id}>{column.label}</Label>
+          return <div key={column.id} className="grid min-w-0 gap-1.5">
+            <Label htmlFor={id} className={label}>{column.label}</Label>
             {column.kind === 'select' ?
               <select id={id} name={id} defaultValue={value} disabled={pending}
-                className="h-11 rounded-md border border-input bg-background px-3 text-sm">
+                className={cn("w-full border px-3 text-sm", field)}>
                 <option value="">—</option>
                 {column.options.map(option => <option key={option} value={option}>{option}</option>)}
               </select>
-              : <Input id={id} name={id} type={column.kind === 'time' ? 'time' : 'text'} maxLength={200}
+              : <Input id={id} className={field} name={id} type={column.kind === 'time' ? 'time' : 'text'} maxLength={200}
                 defaultValue={value} disabled={pending} />}
           </div>
         })}
         {error && <p role="alert" className="text-sm text-destructive">{t(error)}</p>}
         {confirming && <p role="status" className="text-sm text-destructive">{t('deleteActivityWarning')}</p>}
-        <DialogFooter>
+        <DialogFooter className="mt-3 flex-row flex-wrap justify-end [&>button]:min-h-11 sm:[&>button]:min-h-9">
           {onDelete && <Button type="button" variant={confirming ? 'destructive' : 'outline'} disabled={pending || stale}
             onClick={() => confirming ? void remove() : setConfirming(true)}>{t(confirming ? 'confirmDelete' : 'deleteActivity')}</Button>}
-          <DialogClose asChild><Button type="button" variant="outline" disabled={pending}>{t('cancel')}</Button></DialogClose>
-          <Button type="submit" disabled={pending || stale || confirming}>{t(pending ? 'saving' : 'saveActivity')}</Button>
+          <DialogClose asChild><Button type="button" variant="outline" className="border-border-subtle bg-card" disabled={pending}>{t('cancel')}</Button></DialogClose>
+          <Button type="submit" disabled={pending || stale || confirming}>{!values && <Plus aria-hidden="true" />}{t(pending ? 'saving' : values ? 'saveActivity' : 'addActivity')}</Button>
         </DialogFooter>
       </form>
     </DialogContent>
