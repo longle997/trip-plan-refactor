@@ -47,7 +47,10 @@ def remove_member(conn: Connection[DictRow], trip_id: UUID, member_id: UUID) -> 
 
 
 def load_sections(raw: list[dict] | None, custom_ids: list[UUID]) -> list[Section]:
-    available = [*default_sections(), *(Section(id=str(item), visible=True) for item in custom_ids)]
+    builtin = default_sections()
+    available = [*(item for item in builtin if item.id != "polls"),
+                 *(Section(id=str(item), visible=True) for item in custom_ids),
+                 next(item for item in builtin if item.id == "polls")]
     if raw is None:
         return available
     known = {section.id for section in available}
@@ -70,7 +73,9 @@ def reconcile_sections(current: list[Section], requested: list[Section]) -> list
     if requested_ids == current_ids:
         return requested
     older_ids = {"itinerary", "members"}
-    if requested_ids not in (older_ids, current_ids - {"expenses"}):
+    if requested_ids not in (
+        older_ids, current_ids - {"expenses"}, current_ids - {"polls"}, current_ids - {"expenses", "polls"},
+    ):
         raise InvalidWorkspace("Provide all current workspace section IDs.")
     # Legacy clients reorder only the IDs they know; preserve all other positions/visibility.
     legacy_items = iter(requested)

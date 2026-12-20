@@ -1,5 +1,5 @@
 import { authHeaders } from "../../features/session/supabase.ts"
-import type { Activity, ActivityDraft, EditorGrant, ExpenseDraft, ContributionDraft, ItineraryColumnsEdit, Member, MemberDraft, WorkspaceSection, SectionEntryDraft, BuiltinColumnKind, ItineraryColumn, Trip, TripDraft, TripPreferences, TripSummary } from './contracts'
+import type { Activity, ActivityDraft, EditorGrant, ExpenseDraft, ContributionDraft, ItineraryColumnsEdit, Member, MemberDraft, WorkspaceSection, SectionEntryDraft, BuiltinColumnKind, ItineraryColumn, Trip, PollDraft, TripDraft, TripPreferences, TripSummary } from './contracts'
 
 export class ApiError extends Error {
   readonly status: number
@@ -40,7 +40,31 @@ function financePath(tripId: string, resource: 'expenses' | 'fund' | 'contributi
   return '/trips/' + encodeURIComponent(tripId) + '/' + resource + (id ? '/' + encodeURIComponent(id) : '')
 }
 
+function pollPath(tripId: string, pollId?: string) {
+  return '/trips/' + encodeURIComponent(tripId) + '/polls' + (pollId ? '/' + encodeURIComponent(pollId) : '')
+}
+
 export const tripApi = {
+  savePoll(tripId: string, draft: PollDraft, expectedRevision: number, pollId?: string) {
+    return request<Trip>(pollPath(tripId, pollId), {
+      method: pollId ? 'PUT' : 'POST', body: JSON.stringify({ ...draft, expectedRevision }),
+    })
+  },
+  deletePoll(tripId: string, pollId: string, expectedRevision: number) {
+    return request<Trip>(pollPath(tripId, pollId), {
+      method: 'DELETE', body: JSON.stringify({ confirm: true, expectedRevision }),
+    })
+  },
+  castBallot(tripId: string, pollId: string, optionId: string, expectedRevision: number) {
+    return request<Trip>(pollPath(tripId, pollId) + '/ballot', {
+      method: 'POST', body: JSON.stringify({ optionId, expectedRevision }),
+    })
+  },
+  resetBallot(tripId: string, pollId: string, memberId: string, expectedRevision: number) {
+    return request<Trip>(pollPath(tripId, pollId) + '/ballots/' + encodeURIComponent(memberId), {
+      method: 'DELETE', body: JSON.stringify({ confirm: true, expectedRevision }),
+    })
+  },
   saveExpense(tripId: string, draft: ExpenseDraft, expectedRevision: number, id?: string) {
     return request<Trip>(financePath(tripId, 'expenses', id), {
       method: id ? 'PUT' : 'POST', body: JSON.stringify({ ...draft, expectedRevision }),

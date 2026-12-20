@@ -6,6 +6,7 @@ from psycopg.rows import DictRow
 
 from ..models.collaboration import EditorGrant, Principal
 from .database import PostgresDatabase
+from .polls import sync_incomplete
 
 EditorRole = Literal["owner", "editor"]
 
@@ -55,13 +56,15 @@ class CollaborationRepository:
                 ).fetchone()
                 if not locked or not locked["owner_id"] or locked["owner_id"] == principal.id:
                     continue
-                conn.execute(
+                changed = conn.execute(
                     """UPDATE trip_editor_grants g SET user_id = %(user)s
                          WHERE g.trip_id = %(trip)s AND g.email = %(email)s AND g.user_id IS NULL
                          AND NOT EXISTS (SELECT 1 FROM trip_editor_grants x
                                          WHERE x.trip_id = g.trip_id AND x.user_id = %(user)s)""",
                     {"user": principal.id, "trip": trip, "email": principal.email},
-                )
+                ).rowcount
+                if changed and sync_incomplete(conn, trip):
+                    conn.execute("UPDATE trips SET revision = revision + 1 WHERE id = %s", (trip,))
 
     def list_grants(self, trip_id: UUID, actor: UUID) -> list[EditorGrant]:
         with self.db.connect(snapshot=True) as conn:
@@ -73,9 +76,12 @@ class CollaborationRepository:
         with self.db.connect() as conn:
             lock_for(conn, trip_id, actor, owner_only=True)
             if revoke:
-                conn.execute(
-                    "DELETE FROM trip_editor_grants WHERE trip_id = %s AND email = %s", (trip_id, email)
-                )
+                removed = conn.execute(
+                    "DELETE FROM trip_editor_grants WHERE trip_id = %s AND email = %s RETURNING user_id",
+                    (trip_id, email),
+                ).fetchone()
+                if removed and removed["user_id"] is not None and sync_incomplete(conn, trip_id):
+                    conn.execute("UPDATE trips SET revision = revision + 1 WHERE id = %s", (trip_id,))
             else:
                 conn.execute(
                     "INSERT INTO trip_editor_grants (trip_id, email) VALUES (%s, %s) ON CONFLICT DO NOTHING",

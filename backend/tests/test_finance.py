@@ -7,7 +7,7 @@ from psycopg.errors import RaiseException
 from identity_fixture import FixtureIdentity, OWNER_HEADER
 from pg_fixture import create_schema
 from tripplan.main import create_app
-from tripplan.migrate import migrate, status
+from tripplan.migrate import VERSIONS, migrate, status
 from tripplan.repositories.database import PostgresDatabase
 
 
@@ -163,7 +163,7 @@ class FinanceTests(TestCase):
         self.write("PUT", "/fund", initialAmount="500").raise_for_status()
         with self.assertRaisesRegex(RaiseException, "saved finance"):
             migrate(PostgresDatabase(self.dsn), 10)
-        self.assertEqual(status(PostgresDatabase(self.dsn))[-1], 11)
+        self.assertEqual(status(PostgresDatabase(self.dsn))[-1], VERSIONS[-1])
         self.assertEqual(self.snapshot()["finance"]["fund"]["initialAmount"], "500")
 
     def test_foreign_finance_references_are_rejected_and_legacy_navigation_preserves_expenses(self):
@@ -208,5 +208,5 @@ class FinanceTests(TestCase):
         with PostgresDatabase(self.dsn).connect() as conn:
             conn.execute("UPDATE trips SET workspace_sections = %s WHERE id = %s", (Jsonb(previous), initial["id"]))
         self.assertEqual(self.snapshot()["sections"], [
-            *previous[:3], {"id":"expenses","visible":True}, *previous[3:],
+            *previous[:3], {"id":"expenses","visible":True}, *previous[3:], {"id":"polls","visible":True},
         ])

@@ -1,0 +1,1 @@
+{"issue":9,"base":"15c7bff89a0f3fee580e1333546ab17561047186","stage":"verified_for_pull_request","verification":"71 backend and 34 frontend tests, production build, and four Chromium profiles passed. Four original-design comparisons inspected.","next":"Open stacked PR, leave open until merged. Continue #10 from verified code."}

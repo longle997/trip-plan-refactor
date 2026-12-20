@@ -56,7 +56,7 @@ class NavigationMembersTests(TestCase):
         self.assertEqual(self.trip()["sections"], [
             sections[0], {"id": "expenses", "visible": True}, sections[1],
             {"id": "lodging", "visible": True}, {"id": "transport", "visible": True},
-            {"id": "favorites", "visible": True},
+            {"id": "favorites", "visible": True}, {"id": "polls", "visible": True},
         ])
         self.assertEqual(self.trip()["days"], snapshot["days"])
 
