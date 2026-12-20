@@ -1,0 +1,7 @@
+{
+  "issue": 6,
+  "base": "c8063d00a3d70ae78d022800896a6e5a9ad896c1",
+  "stage": "red_confirmed",
+  "verification": "Two expected 404-versus-success failures on real disposable PostgreSQL: member creation and section preferences have no route yet.",
+  "next": "Implement locked, revision-checked member CRUD and section preferences; test editor/viewer privacy, then build bilingual desktop/mobile navigation and member forms."
+}
