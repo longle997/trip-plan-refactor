@@ -11,7 +11,26 @@ export interface TripDraft {
   endDate: string
 }
 
+export type DayPart = 'morning' | 'afternoon' | 'evening'
+
+export type ColumnKind = 'text' | 'time' | 'select' | 'location'
+
+export interface ItineraryColumn {
+  id: string
+  label: string
+  kind: ColumnKind
+  options: string[]
+}
+
+export interface ItineraryColumnsEdit {
+  columns: ItineraryColumn[]
+  confirmRemovedIds: string[]
+  expectedRevision: number
+}
+
 export interface ActivityDraft {
+  customValues?: Record<string, string>
+  dayPart?: DayPart | null
   title: string
   time: string
   location: string
@@ -23,14 +42,25 @@ export interface Activity extends ActivityDraft {
 }
 
 export interface TripDay {
-  date: string
+  id: string
+  date: string | null
   activities: Activity[]
 }
 
+export type ItineraryMode = 'grouped' | 'chronological'
+
+export interface TripPreferences {
+  title: string
+  itineraryMode: ItineraryMode
+  expectedRevision: number
+}
+
 export interface Trip extends TripSummary {
+  itineraryMode: ItineraryMode
   revision: number
   access: 'owner' | 'editor' | 'viewer'
   days: TripDay[]
+  columns: ItineraryColumn[]
 }
 
 

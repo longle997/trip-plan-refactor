@@ -1,11 +1,11 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, Path, Request
+from fastapi import APIRouter, Depends, Header, Request, Response
 
 from ..models.collaboration import EditorChange, EditorGrant
 from ..models.itinerary import (
-    AccessibleTrip, Activity, ActivityDraft, ActivityEdit, ItineraryImport, Trip, TripAccess, TripDraft, TripSummary,
+    AccessibleTrip, Activity, ActivityDraft, ActivityEdit, ConfirmDelete, DayEdit, ItineraryColumnsEdit, ItineraryImport, ItineraryPreferences, Trip, TripAccess, TripDraft, TripSummary,
 )
 from ..models.session import ShareLink
 from ..services.collaboration import CollaborationService
@@ -14,7 +14,7 @@ from ..utils.calendar import IsoDate
 from .session import SignedIn, User
 
 router = APIRouter(prefix="/api")
-TripDay = Annotated[IsoDate, Path()]
+TripDay = UUID | IsoDate
 
 
 def service_for(request: Request) -> ItineraryService:
@@ -57,6 +57,48 @@ def get_trip(
     collaboration.activate(user, trip_id)
     role, trip = service.accessible(trip_id, user.id if user else None, view_key)
     return describe_access(trip, role)
+
+
+@router.put("/trips/{trip_id}/columns")
+def update_columns(trip_id: UUID, body: ItineraryColumnsEdit, service: Service, user: SignedIn) -> AccessibleTrip:
+    service.update_columns(trip_id, user.id, body)
+    role, trip = service.accessible(trip_id, user.id, None)
+    return describe_access(trip, role)
+
+
+@router.put("/trips/{trip_id}/settings")
+def update_settings(trip_id: UUID, body: ItineraryPreferences, service: Service, user: SignedIn) -> AccessibleTrip:
+    service.update_preferences(trip_id, user.id, body)
+    role, trip = service.accessible(trip_id, user.id, None)
+    return describe_access(trip, role)
+
+
+@router.post("/trips/{trip_id}/days", status_code=201)
+def add_day(trip_id: UUID, body: DayEdit, service: Service, user: SignedIn) -> AccessibleTrip:
+    service.change_day(trip_id, user.id, body)
+    role, trip = service.accessible(trip_id, user.id, None)
+    return describe_access(trip, role)
+
+
+@router.put("/trips/{trip_id}/days/{day_id}")
+def edit_day(trip_id: UUID, day_id: UUID, body: DayEdit, service: Service, user: SignedIn) -> AccessibleTrip:
+    service.change_day(trip_id, user.id, body, day_id)
+    role, trip = service.accessible(trip_id, user.id, None)
+    return describe_access(trip, role)
+
+
+@router.delete("/trips/{trip_id}/days/{day_id}", status_code=204)
+def delete_day(trip_id: UUID, day_id: UUID, body: ConfirmDelete, service: Service, user: SignedIn) -> Response:
+    service.delete_day(trip_id, user.id, day_id, body.expected_revision)
+    return Response(status_code=204)
+
+
+@router.delete("/trips/{trip_id}/days/{day}/activities/{activity_id}", status_code=204)
+def delete_activity(
+    trip_id: UUID, day: TripDay, activity_id: UUID, body: ConfirmDelete, service: Service, user: SignedIn,
+) -> Response:
+    service.delete_activity(trip_id, day, activity_id, body.expected_revision, user.id)
+    return Response(status_code=204)
 
 
 @router.post("/trips/{trip_id}/days/{day}/activities", status_code=201)

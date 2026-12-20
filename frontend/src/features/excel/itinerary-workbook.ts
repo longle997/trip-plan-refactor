@@ -51,7 +51,7 @@ export interface PreviewDay extends ImportedDay {
   expectedActivityIds: string[]
 }
 
-export function makeImportPreview(imported: ImportedDay[], loadedDays: readonly TripDay[]): PreviewDay[] {
+export function makeImportPreview(imported: ImportedDay[], loadedDays: readonly Pick<TripDay, "date" | "activities">[]): PreviewDay[] {
   const loaded = new Map(loadedDays.map(day => [day.date, day.activities.map(activity => activity.id)]))
   return imported.map(day => ({ ...day, expectedActivityIds: loaded.get(day.date) ?? [] }))
 }
@@ -172,7 +172,7 @@ function periodMatches(value: CellValue | null | undefined, time: string, langua
     value.trim().toLocaleLowerCase(language) === periodValues[language][period].toLocaleLowerCase(language)
 }
 
-export function parseItineraryWorkbook(workbook: Sheet[], tripDays: readonly { date: string }[]): ImportedDay[] {
+export function parseItineraryWorkbook(workbook: Sheet[], tripDays: readonly Pick<TripDay, "date">[]): ImportedDay[] {
   const grouped = new Map<string, ActivityDraft[]>()
   let seenItinerary = false
   let activityCount = 0
@@ -218,6 +218,7 @@ export function parseItineraryWorkbook(workbook: Sheet[], tripDays: readonly { d
   if (!seenItinerary) throw new ExcelWorkbookError('missing')
   if (!grouped.size) throw new ExcelWorkbookError('empty')
   return tripDays.flatMap(({ date }) => {
+    if (!date) return []
     const activities = grouped.get(date)
     return activities ? [{ date, activities }] : []
   })

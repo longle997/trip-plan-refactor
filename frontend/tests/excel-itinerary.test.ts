@@ -77,3 +77,10 @@ test('Replace sends exactly the activity IDs shown in preview, while Append omit
     { ...imported[1], expectedActivityIds: [] },
   ])
 })
+
+test('undated itinerary days retain their ordinal but cannot receive date-keyed rows', () => {
+  const mixed = [{ date: null }, { date: '2027-02-13' }]
+  rejects('day', () => parseItineraryWorkbook([sheet()], mixed))
+  const dated = [2, mixed[1].date, ...row.slice(2)]
+  assert.deepEqual(parseItineraryWorkbook([sheet([dated])], mixed).map(day => day.date), ['2027-02-13'])
+})

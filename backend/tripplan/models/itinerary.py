@@ -28,7 +28,31 @@ class TripDraft(RequestModel):
         return self
 
 
+DayPart = Literal["morning", "afternoon", "evening"]
+ColumnKind = Literal["text", "time", "select", "location"]
+ColumnLabel = Annotated[str, StringConstraints(min_length=1, max_length=80, pattern=r"^[^\x00]*$")]
+ColumnValue = Annotated[str, StringConstraints(max_length=200, pattern=r"^[^\x00]*$")]
+
+
+class ItineraryColumn(RequestModel):
+    id: UUID
+    label: ColumnLabel
+    kind: ColumnKind
+    options: list[ColumnLabel] = Field(default_factory=list, max_length=24)
+
+    @model_validator(mode="after")
+    def validate_options(self) -> Self:
+        if (self.kind == "select") != bool(self.options):
+            raise ValueError("Only a selection column must have options.")
+        if len({value.casefold() for value in self.options}) != len(self.options):
+            raise ValueError("Options must be distinct.")
+        return self
+
+
 class ActivityDraft(RequestModel):
+    model_config = ConfigDict(populate_by_name=True)
+    day_part: DayPart | None = Field(default=None, alias="dayPart")
+    custom_values: dict[UUID, ColumnValue] = Field(default_factory=dict, max_length=12, alias="customValues")
     title: ActivityTitle
     time: TimeText = ""
     location: Annotated[str, StringConstraints(max_length=200, pattern=r"^[^\x00]*$")] = ""
@@ -36,6 +60,39 @@ class ActivityDraft(RequestModel):
 
 
 Revision = Annotated[int, Field(strict=True, ge=0, le=9223372036854775807)]
+
+
+class RevisionCheck(RequestModel):
+    expected_revision: Revision = Field(alias="expectedRevision")
+
+
+class ItineraryColumnsEdit(RevisionCheck):
+    columns: list[ItineraryColumn] = Field(max_length=12)
+    confirm_removed_ids: list[UUID] = Field(default_factory=list, max_length=12, alias="confirmRemovedIds")
+
+    @model_validator(mode="after")
+    def validate_columns(self) -> Self:
+        if len({item.id for item in self.columns}) != len(self.columns):
+            raise ValueError("Column IDs must be distinct.")
+        if len({item.label.casefold() for item in self.columns}) != len(self.columns):
+            raise ValueError("Column names must be distinct.")
+        return self
+
+
+ItineraryMode = Literal["grouped", "chronological"]
+
+
+class ItineraryPreferences(RevisionCheck):
+    title: TripTitle
+    itinerary_mode: ItineraryMode = Field(alias="itineraryMode")
+
+
+class DayEdit(RevisionCheck):
+    date: IsoDate | None
+
+
+class ConfirmDelete(RevisionCheck):
+    confirm: Literal[True]
 
 
 class ActivityEdit(ActivityDraft):
@@ -54,13 +111,16 @@ class TripSummary(BaseModel):
 
 
 class Day(BaseModel):
-    date: date
+    id: UUID
+    date: date | None
     activities: list[Activity]
 
 
 class Trip(TripSummary):
+    itinerary_mode: ItineraryMode = Field(serialization_alias="itineraryMode")
     revision: Revision
     days: list[Day]
+    columns: list[ItineraryColumn]
 
 
 TripAccess = Literal["owner", "editor", "viewer"]

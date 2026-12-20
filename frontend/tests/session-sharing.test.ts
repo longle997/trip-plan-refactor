@@ -65,3 +65,45 @@ test('editor controls send private membership requests, not viewer links', async
   ])
   assert.ok(calls.every(([, options]) => new Headers(options?.headers).get('X-Trip-View-Key') === null))
 })
+
+test('day edits and confirmed deletions send stable IDs, not calendar dates', async t => {
+  const calls: [string, RequestInit | undefined][] = []
+  t.mock.method(globalThis, 'fetch', async (url: string, options?: RequestInit) => {
+    calls.push([url, options])
+    return options?.method === 'DELETE' ? new Response(null, { status: 204 }) : Response.json({ days: [] })
+  })
+  await tripApi.saveDay('trip', null, 2)
+  await tripApi.saveDay('trip', '2027-02-20', 3, 'day-a')
+  await tripApi.deleteDay('trip', 'day-a', 4)
+  await tripApi.deleteActivity('trip', 'day-b', 'activity-a', 5)
+  assert.deepEqual(calls.map(([url, options]) => [url, options?.method, JSON.parse(String(options?.body))]), [
+    ['/api/trips/trip/days', 'POST', { date: null, expectedRevision: 2 }],
+    ['/api/trips/trip/days/day-a', 'PUT', { date: '2027-02-20', expectedRevision: 3 }],
+    ['/api/trips/trip/days/day-a', 'DELETE', { expectedRevision: 4, confirm: true }],
+    ['/api/trips/trip/days/day-b/activities/activity-a', 'DELETE', { expectedRevision: 5, confirm: true }],
+  ])
+})
+
+test('trip settings save the title and default schedule with the revision being edited', async t => {
+  const calls: [string, RequestInit | undefined][] = []
+  t.mock.method(globalThis, 'fetch', async (url: string, options?: RequestInit) => {
+    calls.push([url, options])
+    return Response.json({ title: 'Revised tour', itineraryMode: 'chronological' })
+  })
+  await tripApi.saveSettings('trip', { title: 'Revised tour', itineraryMode: 'chronological', expectedRevision: 7 })
+  assert.deepEqual(calls.map(([url, options]) => [url, options?.method, JSON.parse(String(options?.body))]), [
+    ['/api/trips/trip/settings', 'PUT', { title: 'Revised tour', itineraryMode: 'chronological', expectedRevision: 7 }],
+  ])
+})
+
+test('column settings bind deletion to explicit IDs and the snapshot revision', async t => {
+  const calls: [string, RequestInit | undefined][] = []
+  t.mock.method(globalThis, 'fetch', async (url: string, options?: RequestInit) => {
+    calls.push([url, options])
+    return Response.json({ columns: [] })
+  })
+  await tripApi.saveColumns('trip', { columns: [], confirmRemovedIds: ['removed'], expectedRevision: 11 })
+  assert.deepEqual(calls.map(([url, options]) => [url, options?.method, JSON.parse(String(options?.body))]), [
+    ['/api/trips/trip/columns', 'PUT', { columns: [], confirmRemovedIds: ['removed'], expectedRevision: 11 }],
+  ])
+})

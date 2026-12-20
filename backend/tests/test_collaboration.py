@@ -55,6 +55,10 @@ class CollaborationTests(TestCase):
         self.assertEqual(self.client.get(self.path + "/editors", headers=self.owner).json()[0]["status"], "active")
         self.assertEqual(len(self.client.get("/api/trips", headers=self.editor).json()), 1)
         self.assertEqual(self.client.post(self.day, headers=self.editor, json={"title": "Editor activity"}).status_code, 201)
+        self.assertEqual(self.client.put(self.path + "/columns", headers=self.editor, json={
+            "columns": [{"id": str(uuid4()), "label": "Editor may add", "kind": "text"}],
+            "expectedRevision": 1,
+        }).status_code, 200)
         self.assertEqual(self.client.post(self.path + "/share-link", headers=self.editor).status_code, 404)
         self.assertEqual(self.client.get(self.path + "/editors", headers=self.editor).status_code, 404)
 
@@ -77,6 +81,11 @@ class CollaborationTests(TestCase):
         self.assertEqual(self.client.get(self.path, headers=viewer).json()["access"], "viewer")
         self.assertEqual(self.client.get("/api/trips", headers=viewer).json(), [])
         self.assertEqual(self.client.post(self.day, headers=viewer, json={"title": "Denied"}).status_code, 404)
+        self.assertEqual(self.client.put(self.path + "/columns", headers=viewer, json={
+            "columns": [{"id": str(uuid4()), "label": "Viewer cannot add", "kind": "text"}],
+            "expectedRevision": 0,
+        }).status_code, 404)
+        self.assertEqual(self.client.get(self.path, headers=self.owner).json()["columns"], [])
         self.client.post(self.path + "/share-link", headers=self.owner).raise_for_status()
         self.assertEqual(self.client.get(self.path, headers=viewer).status_code, 404)
 

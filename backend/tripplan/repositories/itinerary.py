@@ -2,21 +2,33 @@ from collections.abc import Sequence
 from datetime import date
 from hmac import compare_digest
 from typing import Protocol
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from psycopg import Connection
 from psycopg.rows import DictRow
+from psycopg.types.json import Jsonb
 
-from ..models.itinerary import Activity, ImportMode, TripAccess, TripSummary
+from ..models.itinerary import Activity, Day, ImportMode, ItineraryColumn, ItineraryColumnsEdit, ItineraryMode, ItineraryPreferences, TripAccess, TripSummary
+from ..utils.calendar import inclusive_dates
 from .collaboration import AccessDenied, EditorRole, lock_for, role_for
 from .database import PostgresDatabase
+from .itinerary_columns import check_values, load_columns, replace_columns
 
 
 class RevisionConflict(Exception):
     """A mutation was based on a snapshot that is no longer current."""
 
 
-Snapshot = tuple[TripSummary, int, list[tuple[date, Activity]]]
+class MissingDay(Exception):
+    """No itinerary row resolves to this trip and day."""
+
+
+class InvalidDay(Exception):
+    """The requested day change is not representable safely."""
+
+
+DayKey = date | UUID
+Snapshot = tuple[TripSummary, int, list[Day], ItineraryMode, list[ItineraryColumn]]
 
 
 class ItineraryRepository(Protocol):
@@ -26,8 +38,13 @@ class ItineraryRepository(Protocol):
     def accessible(self, trip_id: UUID, actor: UUID | None, digest: str | None) -> tuple[TripAccess, Snapshot]: ...
     def get_trip(self, trip_id: UUID) -> TripSummary | None: ...
     def read_itinerary(self, trip_id: UUID) -> Snapshot | None: ...
-    def add_activity(self, trip_id: UUID, day: date, activity: Activity, actor: UUID) -> None: ...
-    def update_activity(self, trip_id: UUID, day: date, activity: Activity, expected_revision: int, actor: UUID) -> bool: ...
+    def add_activity(self, trip_id: UUID, day: DayKey, activity: Activity, actor: UUID) -> None: ...
+    def update_activity(self, trip_id: UUID, day: DayKey, activity: Activity, expected_revision: int, actor: UUID, *, set_day_part: bool, set_custom_values: bool) -> Activity | None: ...
+    def update_preferences(self, trip_id: UUID, actor: UUID, draft: ItineraryPreferences) -> None: ...
+    def update_columns(self, trip_id: UUID, actor: UUID, draft: ItineraryColumnsEdit) -> None: ...
+    def change_day(self, trip_id: UUID, actor: UUID, revision: int, value: date | None, day_id: UUID | None) -> None: ...
+    def delete_day(self, trip_id: UUID, actor: UUID, day_id: UUID, revision: int) -> None: ...
+    def delete_activity(self, trip_id: UUID, day: DayKey, activity_id: UUID, revision: int, actor: UUID) -> bool: ...
     def replace_share_digest(self, trip_id: UUID, digest: str, actor: UUID) -> None: ...
     def import_activities(
         self, trip_id: UUID, mode: ImportMode, days: list[tuple[date, list[Activity]]],
@@ -54,6 +71,12 @@ class PostgresItineraryRepository:
         with self.db.connect() as conn:
             conn.execute("INSERT INTO trips (id, title, start_date, end_date, owner_id) VALUES (%s, %s, %s, %s, %s)",
                          (trip.id, trip.title, trip.start_date, trip.end_date, owner_id))
+            with conn.cursor() as cursor:
+                cursor.executemany(
+                    "INSERT INTO itinerary_days (id, trip_id, date, position) VALUES (%s, %s, %s, %s)",
+                    [(uuid4(), trip.id, day, position) for position, day in
+                     enumerate(inclusive_dates(trip.start_date, trip.end_date))],
+                )
 
     def editor_role(self, trip_id: UUID, actor: UUID) -> EditorRole | None:
         with self.db.connect(snapshot=True) as conn:
@@ -91,52 +114,160 @@ class PostgresItineraryRepository:
     @staticmethod
     def _snapshot(conn: Connection[DictRow], trip_id: UUID) -> Snapshot | None:
         trip = conn.execute(
-            "SELECT id, title, start_date, end_date, revision FROM trips WHERE id = %s", (trip_id,),
+            "SELECT id, title, start_date, end_date, revision, itinerary_mode, itinerary_columns FROM trips WHERE id = %s", (trip_id,),
         ).fetchone()
         if trip is None:
             return None
+        days = {
+            row["id"]: Day(**row, activities=[])
+            for row in conn.execute(
+                "SELECT id, date FROM itinerary_days WHERE trip_id = %s ORDER BY position", (trip_id,)
+            ).fetchall()
+        }
         rows = conn.execute(
-            "SELECT day, id, title, time, location, notes FROM activities "
-            "WHERE trip_id = %s ORDER BY day, (time = ''), time, position", (trip_id,),
+            "SELECT day_id, id, title, time, location, notes, day_part, custom_values FROM activities "
+            "WHERE trip_id = %s ORDER BY (time = ''), time, position", (trip_id,),
         ).fetchall()
-        activities = [(row.pop("day"), Activity.model_validate(row)) for row in rows]
-        return TripSummary.model_validate(trip), trip["revision"], activities
+        for row in rows:
+            day_id = row.pop("day_id")
+            days[day_id].activities.append(Activity.model_validate(row))
+        return (
+            TripSummary.model_validate(trip), trip["revision"], list(days.values()), trip["itinerary_mode"],
+            [ItineraryColumn.model_validate(item) for item in trip["itinerary_columns"]],
+        )
 
     @staticmethod
-    def _insert_activity(conn: Connection[DictRow], trip_id: UUID, day: date, activity: Activity) -> None:
+    def _resolve_day(conn: Connection[DictRow], trip_id: UUID, day: DayKey) -> UUID:
+        query = (
+            "SELECT id FROM itinerary_days WHERE trip_id = %s AND id = %s" if isinstance(day, UUID)
+            else "SELECT id FROM itinerary_days WHERE trip_id = %s AND date = %s"
+        )
+        row = conn.execute(query, (trip_id, day)).fetchone()
+        if row is None:
+            raise MissingDay
+        return row["id"]
+
+    @staticmethod
+    def _insert_activity(conn: Connection[DictRow], trip_id: UUID, day_id: UUID, activity: Activity) -> None:
         conn.execute(
-            "INSERT INTO activities (id, trip_id, day, title, time, location, notes) "
-            "VALUES (%s, %s, %s, %s, %s, %s, %s)",
-            (activity.id, trip_id, day, activity.title, activity.time, activity.location, activity.notes),
+            "INSERT INTO activities (id, trip_id, day_id, title, time, location, notes, day_part, custom_values) "
+            "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
+            (activity.id, trip_id, day_id, activity.title, activity.time, activity.location, activity.notes, activity.day_part,
+             Jsonb({str(key): value for key, value in activity.custom_values.items()})),
         )
 
     @staticmethod
     def _bump(conn: Connection[DictRow], trip_id: UUID) -> None:
         conn.execute("UPDATE trips SET revision = revision + 1 WHERE id = %s", (trip_id,))
 
-    def add_activity(self, trip_id: UUID, day: date, activity: Activity, actor: UUID) -> None:
+    @staticmethod
+    def _lock_revision(conn: Connection[DictRow], trip_id: UUID, actor: UUID, revision: int) -> None:
+        current, _ = lock_for(conn, trip_id, actor)
+        if current != revision:
+            raise RevisionConflict("The itinerary changed. Reload it before editing again.")
+
+    def update_preferences(self, trip_id: UUID, actor: UUID, draft: ItineraryPreferences) -> None:
         with self.db.connect() as conn:
-            lock_for(conn, trip_id, actor)
-            self._insert_activity(conn, trip_id, day, activity)
+            self._lock_revision(conn, trip_id, actor, draft.expected_revision)
+            conn.execute(
+                "UPDATE trips SET title = %s, itinerary_mode = %s, revision = revision + 1 WHERE id = %s",
+                (draft.title, draft.itinerary_mode, trip_id),
+            )
+
+    def update_columns(self, trip_id: UUID, actor: UUID, draft: ItineraryColumnsEdit) -> None:
+        with self.db.connect() as conn:
+            self._lock_revision(conn, trip_id, actor, draft.expected_revision)
+            replace_columns(conn, trip_id, draft)
+
+    def change_day(
+        self, trip_id: UUID, actor: UUID, revision: int, value: date | None, day_id: UUID | None,
+    ) -> None:
+        with self.db.connect() as conn:
+            self._lock_revision(conn, trip_id, actor, revision)
+            if day_id is not None:
+                self._resolve_day(conn, trip_id, day_id)
+            if value is not None:
+                exists = conn.execute(
+                    "SELECT id FROM itinerary_days WHERE trip_id = %s AND date = %s", (trip_id, value)
+                ).fetchone()
+                if exists and exists["id"] != day_id:
+                    raise InvalidDay("That date already belongs to another trip day.")
+            if day_id is None:
+                sizing = conn.execute(
+                    "SELECT count(*) AS total, coalesce(max(position), -1) + 1 AS next_position "
+                    "FROM itinerary_days WHERE trip_id = %s", (trip_id,),
+                ).fetchone()
+                if sizing["total"] >= 366:
+                    raise InvalidDay("A trip can have at most 366 itinerary days.")
+                conn.execute(
+                    "INSERT INTO itinerary_days (id, trip_id, date, position) VALUES (%s, %s, %s, %s)",
+                    (uuid4(), trip_id, value, sizing["next_position"]),
+                )
+            else:
+                conn.execute("UPDATE itinerary_days SET date = %s WHERE trip_id = %s AND id = %s",
+                             (value, trip_id, day_id))
             self._bump(conn, trip_id)
 
-    def update_activity(self, trip_id: UUID, day: date, activity: Activity, expected_revision: int, actor: UUID) -> bool:
+    def delete_day(self, trip_id: UUID, actor: UUID, day_id: UUID, revision: int) -> None:
+        with self.db.connect() as conn:
+            self._lock_revision(conn, trip_id, actor, revision)
+            self._resolve_day(conn, trip_id, day_id)
+            total = conn.execute(
+                "SELECT count(*) AS total FROM itinerary_days WHERE trip_id = %s", (trip_id,),
+            ).fetchone()["total"]
+            if total <= 1:
+                raise InvalidDay("A trip must keep at least one itinerary day.")
+            conn.execute("DELETE FROM itinerary_days WHERE trip_id = %s AND id = %s", (trip_id, day_id))
+            self._bump(conn, trip_id)
+
+    def add_activity(self, trip_id: UUID, day: DayKey, activity: Activity, actor: UUID) -> None:
+        with self.db.connect() as conn:
+            lock_for(conn, trip_id, actor)
+            if activity.custom_values:
+                activity.custom_values = check_values(load_columns(conn, trip_id), activity.custom_values)
+            self._insert_activity(conn, trip_id, self._resolve_day(conn, trip_id, day), activity)
+            self._bump(conn, trip_id)
+
+    def update_activity(
+        self, trip_id: UUID, day: DayKey, activity: Activity, expected_revision: int, actor: UUID,
+        *, set_day_part: bool, set_custom_values: bool,
+    ) -> Activity | None:
         with self.db.connect() as conn:
             current, _ = lock_for(conn, trip_id, actor)
-            identity = (activity.id, trip_id, day)
-            if conn.execute(
-                "SELECT 1 FROM activities WHERE id = %s AND trip_id = %s AND day = %s", identity
-            ).fetchone() is None:
-                return False
+            identity = (activity.id, trip_id, self._resolve_day(conn, trip_id, day))
+            if not conn.execute(
+                "SELECT 1 FROM activities WHERE id = %s AND trip_id = %s AND day_id = %s", identity,
+            ).fetchone():
+                return None
             if current != expected_revision:
                 raise RevisionConflict("The itinerary changed. Reload it before editing again.")
-            conn.execute(
-                "UPDATE activities SET title = %s, time = %s, location = %s, notes = %s "
-                "WHERE id = %s AND trip_id = %s AND day = %s",
-                (activity.title, activity.time, activity.location, activity.notes, *identity),
-            )
+            values = check_values(load_columns(conn, trip_id), activity.custom_values) if activity.custom_values else {}
+            updated = conn.execute(
+                "UPDATE activities SET title = %s, time = %s, location = %s, notes = %s, "
+                "day_part = CASE WHEN %s THEN %s ELSE day_part END, "
+                "custom_values = CASE WHEN %s THEN %s ELSE custom_values END "
+                "WHERE id = %s AND trip_id = %s AND day_id = %s "
+                "RETURNING id, title, time, location, notes, day_part, custom_values",
+                (activity.title, activity.time, activity.location, activity.notes, set_day_part, activity.day_part,
+                 set_custom_values, Jsonb({str(key): value for key, value in values.items()}), *identity),
+            ).fetchone()
+            if updated is None:
+                return None
             self._bump(conn, trip_id)
-            return True
+            return Activity.model_validate(updated)
+
+    def delete_activity(
+        self, trip_id: UUID, day: DayKey, activity_id: UUID, revision: int, actor: UUID,
+    ) -> bool:
+        with self.db.connect() as conn:
+            self._lock_revision(conn, trip_id, actor, revision)
+            changed = conn.execute(
+                "DELETE FROM activities WHERE id = %s AND trip_id = %s AND day_id = %s",
+                (activity_id, trip_id, self._resolve_day(conn, trip_id, day)),
+            ).rowcount
+            if changed:
+                self._bump(conn, trip_id)
+            return changed == 1
 
     def replace_share_digest(self, trip_id: UUID, digest: str, actor: UUID) -> None:
         with self.db.connect() as conn:
@@ -152,20 +283,24 @@ class PostgresItineraryRepository:
     ) -> None:
         with self.db.connect() as conn:
             current, _ = lock_for(conn, trip_id, actor)
+            resolved = {day: self._resolve_day(conn, trip_id, day) for day, _ in days}
             if mode == "replace":
                 conflict = "Activities changed after preview. Review the import again."
                 if current != expected_revision:
                     raise RevisionConflict(conflict)
                 for day, _ in days:
                     rows = conn.execute(
-                        "SELECT id FROM activities WHERE trip_id = %s AND day = %s",
-                        (trip_id, day),
+                        "SELECT id FROM activities WHERE trip_id = %s AND day_id = %s",
+                        (trip_id, resolved[day]),
                     ).fetchall()
                     if {row["id"] for row in rows} != set(expected_ids[day]):
                         raise RevisionConflict(conflict)
+            columns = load_columns(conn, trip_id) if any(a.custom_values for _, rows in days for a in rows) else []
             for day, activities in days:
                 if mode == "replace":
-                    conn.execute("DELETE FROM activities WHERE trip_id = %s AND day = %s", (trip_id, day))
+                    conn.execute("DELETE FROM activities WHERE trip_id = %s AND day_id = %s", (trip_id, resolved[day]))
                 for activity in activities:
-                    self._insert_activity(conn, trip_id, day, activity)
+                    if activity.custom_values:
+                        activity.custom_values = check_values(columns, activity.custom_values)
+                    self._insert_activity(conn, trip_id, resolved[day], activity)
             self._bump(conn, trip_id)

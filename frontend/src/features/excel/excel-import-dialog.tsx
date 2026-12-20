@@ -1,5 +1,6 @@
 import { useId, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import { Download, FileSpreadsheet } from 'lucide-react'
+import { ApiError, tripApi } from "@/shared/lib/api"
 import type { Trip, TripDay } from '@/shared/lib/contracts'
 import { formatDate } from '@/shared/lib/dates'
 import { useLanguage } from '@/shared/lib/i18n'
@@ -13,14 +14,13 @@ import {
   type ImportMode, type PreviewDay,
 } from './itinerary-workbook'
 
-type UpdatedTrip = Trip & { access: 'owner' }
 type ImportError = 'downloadError' | 'serverError' | 'sessionError' | 'requestError' | ExcelWorkbookError
 
 export function ExcelImportDialog({ tripId, days, revision, onImported }: {
   tripId: string
   days: readonly TripDay[]
   revision: number
-  onImported: (updated: UpdatedTrip) => void
+  onImported: (updated: Trip) => void
 }) {
   const { language, locale } = useLanguage()
   const copy = excelImportCopy[language]
@@ -100,34 +100,20 @@ export function ExcelImportDialog({ tripId, days, revision, onImported }: {
     setSaving(true)
     setError(undefined)
     try {
-      const response = await fetch('/api/trips/' + encodeURIComponent(tripId) + '/itinerary-import', {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-        body: JSON.stringify(makeImportPayload(mode, preview.days, preview.revision)),
-      })
-      if (!response.ok) {
-        setConfirmed(false)
-        if (response.status === 409) {
-          setReloadRequired(true)
-          return
-        }
-        setError([401, 403].includes(response.status) ? 'sessionError'
-          : [404, 422].includes(response.status) ? 'requestError' : 'serverError')
-        return
-      }
-      const updated = await response.json() as UpdatedTrip
-      if (!updated || updated.id !== tripId || !Array.isArray(updated.days) || updated.access !== 'owner') {
-        throw new Error('Unexpected itinerary import response')
-      }
+      const updated = await tripApi.importItinerary(tripId, makeImportPayload(mode, preview.days, preview.revision))
+      if (!updated || updated.id !== tripId || !Array.isArray(updated.days) ||
+        (updated.access !== 'owner' && updated.access !== 'editor')) throw new Error('Unexpected itinerary import response')
       onImported(updated)
       submitStarted.current = false
       openChanged(false)
-    } catch {
+    } catch (error) {
       // The server may already have applied this request. Never leave a
       // previous confirmation armed for a second click.
       setConfirmed(false)
-      setError('serverError')
+      const status = error instanceof ApiError ? error.status : 0
+      if (status === 409) setReloadRequired(true)
+      else setError([401, 403].includes(status) ? 'sessionError'
+        : [404, 422].includes(status) ? 'requestError' : 'serverError')
     } finally {
       submitStarted.current = false
       setSaving(false)
