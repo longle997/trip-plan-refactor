@@ -1,5 +1,5 @@
 import { authHeaders } from "../../features/session/supabase.ts"
-import type { Activity, ActivityDraft, EditorGrant, ItineraryColumnsEdit, Trip, TripDraft, TripPreferences, TripSummary } from './contracts'
+import type { Activity, ActivityDraft, EditorGrant, ItineraryColumnsEdit, Member, MemberDraft, WorkspaceSection, Trip, TripDraft, TripPreferences, TripSummary } from './contracts'
 
 export class ApiError extends Error {
   readonly status: number
@@ -54,6 +54,22 @@ export const tripApi = {
     return request<{ key: string }>('/trips/' + encodeURIComponent(id) + '/share-link', { method: 'POST' })
   },
   create(draft: TripDraft) { return request<Trip>('/trips', { method: 'POST', body: JSON.stringify(draft) }) },
+  saveMember(tripId: string, draft: MemberDraft, expectedRevision: number, memberId?: string) {
+    const path = '/trips/' + encodeURIComponent(tripId) + '/members'
+    return request<Member>(memberId ? path + '/' + encodeURIComponent(memberId) : path, {
+      method: memberId ? 'PUT' : 'POST', body: JSON.stringify({ ...draft, expectedRevision }),
+    })
+  },
+  deleteMember(tripId: string, memberId: string, expectedRevision: number) {
+    return request<void>('/trips/' + encodeURIComponent(tripId) + '/members/' + encodeURIComponent(memberId), {
+      method: 'DELETE', body: JSON.stringify({ expectedRevision, confirm: true }),
+    })
+  },
+  saveSections(tripId: string, sections: WorkspaceSection[], expectedRevision: number) {
+    return request<Trip>('/trips/' + encodeURIComponent(tripId) + '/sections', {
+      method: 'PUT', body: JSON.stringify({ sections, expectedRevision }),
+    })
+  },
   saveColumns(tripId: string, draft: ItineraryColumnsEdit) {
     return request<Trip>('/trips/' + encodeURIComponent(tripId) + '/columns', {
       method: 'PUT', body: JSON.stringify(draft),

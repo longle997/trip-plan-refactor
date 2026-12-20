@@ -228,11 +228,12 @@ def test_profile(playwright, browser, name, width, height, locale, labels):
         owner.close()
 
 
-with sync_playwright() as playwright:
-    EVIDENCE.mkdir(parents=True, exist_ok=True)
-    browser = playwright.chromium.launch(
-        executable_path=os.getenv("TRIPPLAN_CHROMIUM_PATH"), args=["--no-sandbox", "--disable-dev-shm-usage"],
-    )
-    for profile in PROFILES:
-        test_profile(playwright, browser, *profile)
-    browser.close()
+if __name__ == "__main__":
+    with sync_playwright() as playwright:
+        EVIDENCE.mkdir(parents=True, exist_ok=True)
+        browser = playwright.chromium.launch(
+            executable_path=os.getenv("TRIPPLAN_CHROMIUM_PATH"), args=["--no-sandbox", "--disable-dev-shm-usage"],
+        )
+        for profile in PROFILES:
+            test_profile(playwright, browser, *profile)
+        browser.close()

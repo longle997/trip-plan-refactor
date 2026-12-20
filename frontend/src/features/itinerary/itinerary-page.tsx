@@ -1,8 +1,8 @@
-import { useCallback, useRef, useState } from 'react'
-import { ArrowLeft, CalendarDays, Columns3, Clock3, Plus, Settings2, Sunrise } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { ArrowLeft, Columns3, Clock3, Plus, Settings2, Sunrise } from 'lucide-react'
 import cover from '@/shared/assets/dalat-cover.png'
 import { tripApi } from '@/shared/lib/api'
-import type { ActivityDraft, ItineraryColumnsEdit, Trip, TripPreferences } from '@/shared/lib/contracts'
+import type { ActivityDraft, ItineraryColumnsEdit, MemberDraft, Trip, TripPreferences, WorkspaceSection } from '@/shared/lib/contracts'
 import { formatDate } from '@/shared/lib/dates'
 import { useLanguage } from '@/shared/lib/i18n'
 import { useResource } from '@/shared/lib/use-resource'
@@ -22,24 +22,9 @@ import { useSession } from '@/features/session/session-provider'
 import { ShareTripDialog } from '@/features/sharing/share-trip-dialog'
 import { ExcelImportDialog } from '@/features/excel/excel-import-dialog'
 
-function TripNavigation({ trip }: { trip: Trip }) {
-  const { t } = useLanguage()
-  return <aside className="sticky top-0 hidden h-dvh w-64 flex-col gap-5 border-r border-border/70 bg-card p-4 lg:flex">
-    <div className="px-1 py-2"><Brand /></div>
-    <nav aria-label={t('navigation')} className="grid gap-4">
-      <div>
-        <p className="mb-2 px-2 text-xs font-bold tracking-widest text-muted-foreground uppercase">{t('yourTrips')}</p>
-        <a href="/" className="block rounded-md px-2 py-2 text-sm font-medium text-muted-foreground hover:bg-secondary">{t('backToTrips')}</a>
-        <p className="rounded-lg bg-secondary px-3 py-2 text-sm font-semibold wrap-break-word">{trip.title}</p>
-      </div>
-      <div className="border-t border-border pt-4">
-        <a href="#itinerary" aria-current="page" className="flex min-h-10 items-center gap-2 rounded-lg bg-secondary px-3 py-2 text-sm font-semibold">
-          <CalendarDays className="size-4" aria-hidden="true" /> {t('itinerary')}
-        </a>
-      </div>
-    </nav>
-  </aside>
-}
+import { Members } from '@/features/workspace/members'
+import { useActiveSection, WorkspaceNavigation } from '@/features/workspace/navigation'
+import { SectionsDialog } from '@/features/workspace/sections-dialog'
 
 function TripHeading({ trip }: { trip: Trip }) {
   const { t, locale } = useLanguage()
@@ -73,7 +58,7 @@ function TripHeading({ trip }: { trip: Trip }) {
   </div>
 }
 
-function Workspace({ trip, save, saveDay, deleteDay, deleteActivity, saveSettings, saveColumns, onImported }: {
+function Workspace({ trip, save, saveDay, deleteDay, deleteActivity, saveSettings, saveColumns, onImported, saveMember, deleteMember, saveSections }: {
   trip: Trip
   save: (editor: ActivityEditor, draft: ActivityDraft) => Promise<void>
   saveDay: (editor: DayEditor, date: string | null) => Promise<Trip>
@@ -82,8 +67,23 @@ function Workspace({ trip, save, saveDay, deleteDay, deleteActivity, saveSetting
   saveSettings: (preferences: TripPreferences) => Promise<void>
   saveColumns: (preferences: ItineraryColumnsEdit) => Promise<void>
   onImported: (trip: Trip) => void
+  saveMember: (draft: MemberDraft, revision: number, id?: string) => Promise<void>
+  deleteMember: (id: string, revision: number) => Promise<void>
+  saveSections: (sections: WorkspaceSection[], revision: number) => Promise<void>
 }) {
   const { t } = useLanguage()
+  const active = useActiveSection(trip)
+  const lastSection = useRef(active)
+  const content = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (lastSection.current === active) return
+    lastSection.current = active
+    const panel = content.current?.querySelector<HTMLElement>('[data-workspace-panel]:not([hidden])')
+    panel?.querySelector<HTMLElement>('h2')?.focus({ preventScroll: true })
+    panel?.scrollIntoView({ block: 'start' })
+  }, [active])
+  const manageTrigger = useRef<HTMLButtonElement | null>(null)
+  const [sectionEditor, setSectionEditor] = useState<{ sections: WorkspaceSection[]; revision: number }>()
   const [selected, setSelected] = useState<string | null>(trip.days[0]?.id ?? null)
   const [orderOverride, setOrder] = useState<PlanOrder>()
   const order = orderOverride ?? trip.itineraryMode
@@ -137,19 +137,26 @@ function Workspace({ trip, save, saveDay, deleteDay, deleteActivity, saveSetting
     setDayEditor({ day, revision: trip.revision })
   }
 
+  function openSections(trigger: HTMLButtonElement) {
+    manageTrigger.current = trigger
+    setSectionEditor({ sections: trip.sections, revision: trip.revision })
+  }
+
   return <div className="grid min-h-dvh min-w-0 lg:grid-cols-[16rem_minmax(0,1fr)]">
-    <TripNavigation trip={trip} />
+    <WorkspaceNavigation trip={trip} active={active} manage={canEdit ? openSections : undefined} />
     <div className="min-w-0">
       <TripHeading trip={trip} />
-      <main className="px-2.5 pt-6 pb-24 sm:px-6 md:pb-10 lg:px-7">
-        <Card id="itinerary" className="gap-0 overflow-hidden rounded-2xl border-border-subtle py-0">
+      <main ref={content} className="px-2.5 pt-6 pb-[calc(8rem+env(safe-area-inset-bottom))] sm:px-6 md:pb-20 lg:pb-10 lg:px-7">
+        <div data-workspace-panel hidden={active !== 'members'}><Members trip={trip} save={saveMember} remove={deleteMember} /></div>
+        <div data-workspace-panel hidden={active !== 'itinerary'}>
+        <Card className="gap-0 overflow-hidden rounded-2xl border-border-subtle py-0">
           <CardContent className="grid min-w-0 gap-5 px-4 py-5 md:px-6 md:py-6">
-            <div className="flex items-start justify-between gap-5">
+            <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <h2 className="text-xl font-bold tracking-tight text-primary md:text-2xl">{t('dailyPlan')}</h2>
+                <h2 tabIndex={-1} className="text-xl font-bold tracking-tight text-primary md:text-2xl">{t('dailyPlan')}</h2>
                 <p className="mt-1 text-sm text-muted-foreground">{t('dailyDescription')}</p>
               </div>
-              {canEdit && activityDay && <div className="fixed inset-x-0 bottom-0 z-10 flex flex-wrap items-center justify-end gap-2 border-t border-border bg-background px-3 pt-2 pb-[max(.5rem,env(safe-area-inset-bottom))] md:static md:w-auto md:border-0 md:bg-transparent md:p-0">
+              {canEdit && activityDay && <div className="fixed inset-x-0 bottom-[calc(49px+max(.25rem,env(safe-area-inset-bottom)))] z-10 flex flex-wrap items-center justify-end gap-2 border-t border-border bg-background px-3 py-2 md:static md:border-0 md:bg-transparent md:p-0">
                 <ExcelImportDialog tripId={trip.id} days={trip.days} revision={trip.revision} onImported={onImported} />
                 <Button className="min-h-11 flex-1 font-bold md:flex-none"
                   onClick={event => openEditor({ dayId: activityDay.id, date: activityDay.date }, event.currentTarget)}><Plus /> {t('addActivity')}</Button>
@@ -184,8 +191,13 @@ function Workspace({ trip, save, saveDay, deleteDay, deleteActivity, saveSetting
               edit={canEdit ? (activity, trigger) => openEditor({ dayId: day.id, date: day.date, activity }, trigger) : undefined} />)}
           </CardContent>
         </Card>
+        </div>
       </main>
     </div>
+    <WorkspaceNavigation mobile trip={trip} active={active} manage={canEdit ? openSections : undefined} />
+    {canEdit && sectionEditor && <SectionsDialog initial={sectionEditor.sections}
+      close={() => { setSectionEditor(undefined); requestAnimationFrame(() => manageTrigger.current?.focus()) }}
+      save={sections => saveSections(sections, sectionEditor.revision)} />}
     {canEdit && editor && <ActivityDialog editor={editor} columns={trip.columns} close={closeEditor} onSave={draft => save(editor, draft)}
       onDelete={editor.activity ? () => deleteActivity(editor) : undefined} />}
     {canEdit && columnsEditor && <ColumnsDialog editor={columnsEditor} close={closeColumns} save={saveColumns} />}
@@ -284,9 +296,29 @@ function ItineraryResource({ id, viewKey, signedIn, sessionLoading }: {
     accept(await tripApi.saveColumns(id, draft))
   }
 
+  async function saveMember(draft: MemberDraft, revision: number, memberId?: string) {
+    const member = await tripApi.saveMember(id, draft, revision, memberId)
+    await refreshAfterWrite(trip => ({
+      ...trip, revision: revision + 1,
+      members: memberId ? trip.members.map(item => item.id === memberId ? member : item) : [...trip.members, member],
+    }), revision)
+  }
+
+  async function deleteMember(memberId: string, revision: number) {
+    await tripApi.deleteMember(id, memberId, revision)
+    await refreshAfterWrite(trip => ({
+      ...trip, revision: revision + 1, members: trip.members.filter(item => item.id !== memberId),
+    }), revision)
+  }
+
+  async function saveSections(sections: WorkspaceSection[], revision: number) {
+    accept(await tripApi.saveSections(id, sections, revision))
+  }
+
   const ready = state.status === 'ready' && (state.data.access === 'viewer' || signedIn)
   if (ready) return <Workspace trip={state.data} save={save} saveDay={saveDay}
-    deleteDay={deleteDay} deleteActivity={deleteActivity} saveSettings={saveSettings} saveColumns={saveColumns} onImported={accept} />
+    deleteDay={deleteDay} deleteActivity={deleteActivity} saveSettings={saveSettings} saveColumns={saveColumns} onImported={accept}
+    saveMember={saveMember} deleteMember={deleteMember} saveSections={saveSections} />
   return <main className="mx-auto grid max-w-3xl gap-6 px-4 py-6">
     <header className="flex flex-wrap items-center justify-between gap-2"><Brand /><LanguagePicker /><SessionButton /></header>
     {state.status === 'loading' || sessionLoading ? <Loading />
