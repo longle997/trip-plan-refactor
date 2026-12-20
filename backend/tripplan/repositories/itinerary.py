@@ -15,8 +15,9 @@ class RevisionConflict(Exception):
 
 
 class ItineraryRepository(Protocol):
-    def list_trips(self) -> Sequence[TripSummary]: ...
-    def create_trip(self, trip: TripSummary) -> None: ...
+    def list_trips(self, owner_id: UUID) -> Sequence[TripSummary]: ...
+    def create_trip(self, trip: TripSummary, owner_id: UUID) -> None: ...
+    def is_owner(self, trip_id: UUID, owner_id: UUID) -> bool: ...
     def get_trip(self, trip_id: UUID) -> TripSummary | None: ...
     def read_itinerary(self, trip_id: UUID) -> tuple[TripSummary, int, list[tuple[date, Activity]]] | None: ...
     def add_activity(self, trip_id: UUID, day: date, activity: Activity) -> None: ...
@@ -33,17 +34,24 @@ class PostgresItineraryRepository:
     def __init__(self, db: PostgresDatabase):
         self.db = db
 
-    def list_trips(self) -> list[TripSummary]:
+    def list_trips(self, owner_id: UUID) -> list[TripSummary]:
         with self.db.connect() as conn:
             rows = conn.execute(
-                "SELECT id, title, start_date, end_date FROM trips ORDER BY start_date DESC, title, id"
+                "SELECT id, title, start_date, end_date FROM trips WHERE owner_id = %s ORDER BY start_date DESC, title, id",
+                (owner_id,)
             ).fetchall()
         return [TripSummary.model_validate(row) for row in rows]
 
-    def create_trip(self, trip: TripSummary) -> None:
+    def create_trip(self, trip: TripSummary, owner_id: UUID) -> None:
         with self.db.connect() as conn:
-            conn.execute("INSERT INTO trips (id, title, start_date, end_date) VALUES (%s, %s, %s, %s)",
-                         (trip.id, trip.title, trip.start_date, trip.end_date))
+            conn.execute("INSERT INTO trips (id, title, start_date, end_date, owner_id) VALUES (%s, %s, %s, %s, %s)",
+                         (trip.id, trip.title, trip.start_date, trip.end_date, owner_id))
+
+    def is_owner(self, trip_id: UUID, owner_id: UUID) -> bool:
+        with self.db.connect() as conn:
+            return conn.execute(
+                "SELECT 1 FROM trips WHERE id = %s AND owner_id = %s", (trip_id, owner_id)
+            ).fetchone() is not None
 
     def get_trip(self, trip_id: UUID) -> TripSummary | None:
         with self.db.connect() as conn:
@@ -122,7 +130,8 @@ class PostgresItineraryRepository:
 
     def get_share_digest(self, trip_id: UUID) -> str | None:
         with self.db.connect() as conn:
-            row = conn.execute("SELECT digest FROM share_links WHERE trip_id = %s", (trip_id,)).fetchone()
+            row = conn.execute("SELECT s.digest FROM share_links s JOIN trips t ON s.trip_id = t.id "
+                "WHERE t.id = %s AND t.owner_id IS NOT NULL", (trip_id,)).fetchone()
             return row["digest"] if row is not None else None
 
     def import_activities(

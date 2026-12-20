@@ -1,5 +1,9 @@
 from contextlib import asynccontextmanager
 from os import environ
+from typing import Protocol
+from uuid import UUID
+
+import httpx
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
@@ -11,22 +15,25 @@ from .endpoints.local_access import LocalApiAccess, validate_frontend_origin
 from .migrate import require_current
 from .repositories.database import PostgresDatabase, database_url
 from .repositories.itinerary import PostgresItineraryRepository, RevisionConflict
-from .repositories.session import PostgresSessions
 from .services.itinerary import InvalidImport, ItineraryService, NotFound
-from .services.session import LocalSessionService
+from .services.supabase_identity import AuthUnavailable, configured_identity
 
 
-def create_app(dsn: str | None = None) -> FastAPI:
+class Identity(Protocol):
+    def user_id(self, token: str | None) -> UUID | None: ...
+
+
+def create_app(dsn: str | None = None, *, identity: Identity | None = None) -> FastAPI:
     db = PostgresDatabase(dsn if dsn is not None else database_url())
     repository = PostgresItineraryRepository(db)
-    sessions = PostgresSessions(db)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         require_current(db)
         app.state.itinerary = ItineraryService(repository)
-        app.state.local_session = LocalSessionService(sessions)
-        yield
+        with httpx.Client(timeout=5, follow_redirects=False, trust_env=False) as client:
+            app.state.identity = identity if identity is not None else configured_identity(client)
+            yield
 
     app = FastAPI(title="TripPlan — local rewrite", lifespan=lifespan)
     frontend_origin = validate_frontend_origin(
@@ -34,6 +41,10 @@ def create_app(dsn: str | None = None) -> FastAPI:
     )
     app.add_middleware(LocalApiAccess, frontend_origin=frontend_origin)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
+
+    @app.exception_handler(AuthUnavailable)
+    async def handle_auth_unavailable(_request: Request, _error: AuthUnavailable) -> JSONResponse:
+        return JSONResponse({"detail": "Authentication is temporarily unavailable."}, status_code=503)
 
     @app.exception_handler(NotFound)
     async def handle_not_found(_request: Request, error: NotFound) -> JSONResponse:

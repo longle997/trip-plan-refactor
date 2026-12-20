@@ -1,67 +1,97 @@
 # TripPlan backend (local rewrite)
 
-The API supports trips with inclusive date ranges, activity creation/editing,
-local demo sessions, rotating read-only share links, and atomic itinerary
-imports. PostgreSQL is required. Use a dedicated **local** database for the
-rewrite and a separate disposable database for verification. Existing SQLite
-files are neither read nor modified. This ticket does not migrate old demo data.
+FastAPI uses PostgreSQL for trips and Supabase Auth for account identity. Keep
+the app on loopback; this is not a production deployment. Use only a disposable
+Supabase provider and test data. Do not point the examples at a live project.
+
+## Setup
+
+Start PostgreSQL and a disposable [local Supabase stack](https://supabase.com/docs/guides/local-development/cli/getting-started).
+Use Auth email/password with email confirmation enabled. Allow these exact
+redirect URLs: `http://127.0.0.1:5173/auth/verify` and
+`http://127.0.0.1:5173/auth/recovery`. Use a local mail catcher, not real SMTP
+delivery. Do not set a service-role key in browser config.
+
+Configure the following in the backend environment (not in Git):
+
+- `TRIPPLAN_DATABASE_URL`: dedicated TripPlan PostgreSQL DSN, separate from your original app.
+- `TRIPPLAN_SUPABASE_AUTH_URL`: disposable Supabase Auth URL including `/auth/v1`
+  when using the Supabase project's gateway.
+- `TRIPPLAN_SUPABASE_PUBLIC_KEY`: the same project's publishable key.
+- `TRIPPLAN_AUTH_SESSION_DSN`: DSN for a dedicated read-only connection to
+  the database backing that **same Auth service**. A database administrator
+  grants the role only `USAGE ON SCHEMA auth` and `SELECT (id, user_id) ON auth.sessions`;
+  because Supabase enables row-level security on this table, an Auth schema
+  administrator must also permit a SELECT policy for that dedicated role.
+  Do not grant access to browser or Data API roles. The reader must not receive
+  service credentials, write privileges, or RLS bypass.
+  Keep connection credentials out of source, logs, browser bundles and screenshots.
+- `TRIPPLAN_TEST_DATABASE_URL`: known disposable loopback PostgreSQL DSN for regression tests.
 
 ```sh
 cd backend
 python -m venv .venv
 . .venv/bin/activate
 python -m pip install -e '.[test]'
-# Start local PostgreSQL first. Example names (replace with your local account):
-createdb -h 127.0.0.1 -U "$USER" tripplan_dev
-createdb -h 127.0.0.1 -U "$USER" tripplan_test
-export TRIPPLAN_DATABASE_URL="postgresql://$USER@127.0.0.1/tripplan_dev"
-export TRIPPLAN_TEST_DATABASE_URL="postgresql://$USER@127.0.0.1/tripplan_test"
-python -m tripplan.migrate status
 python -m tripplan.migrate up
 python -m unittest discover -s tests -v
-python -m uvicorn tripplan.main:create_app --factory --host 127.0.0.1 --port 8000 --no-proxy-headers
+python -m uvicorn tripplan.main:create_app --factory --host 127.0.0.1 --port 8000 --no-proxy-headers --no-access-log
 ```
 
-Do not commit database connection strings containing credentials. Put them in
-your local environment or use libpq's password file; do not point test commands
-at a production or shared server. The tests make and remove unique schemas in
-the disposable database, including a two-process API restart test.
+Frontend configuration is documented in the [project README](../README.md).
+The app fails to start if required backend Auth settings are missing; the
+credential-free login endpoint and cookie are gone. On protected requests the
+API asks the configured Auth service to verify the bearer token and checks that
+its session still exists. Missing or revoked identities cannot use owner routes.
+Auth outages are not treated as valid sessions.
 
 ## Migrations and rollback
 
-- `0001` creates trips, activities, share-link storage and demo sessions using native UUID/date types.
-- `0002` adds the itinerary revision. `python -m tripplan.migrate up` is repeatable.
-  The server verifies migrations at startup without changing the database.
-- To roll back, stop the API and back up the dedicated database first, for
-  example `pg_dump --format=custom --file=tripplan-backup.dump tripplan_dev`
-  with the same local connection settings. Run
-  `python -m tripplan.migrate downgrade --target 1` to remove revision tracking
-  while retaining trips and activities. The current app only runs on schema 2.
-  Applying 0002 again resets revisions to zero: restart app and clients before
-  accepting writes; never do this as a live operation. A downgrade to 0
-  requires `--allow-data-loss` and removes all app tables and their data. Use
-  that only on a disposable database.
-- Do not deploy this milestone: account identity and per-user access are separate work.
+- `0001` creates trips, activities, share links and the historical demo session table.
+- `0002` adds the itinerary revision and concurrent-edit checks.
+- `0003` binds new trips to a verified Supabase user ID and clears historical demo sessions.
+  Existing rows are preserved but unassigned. Neither real account sign-in nor
+  an old demo share URL may claim them. Assigning past trips requires its own
+  reviewed mapping and migration. SQLite is not read.
+- Back up before migrating. Rolling back below schema 3 drops ownership values;
+  do not switch back to the demo app with real data. The current application
+  requires schema 3 and never applies migrations automatically.
+
+## Disposable browser verification
+
+Run `frontend/scripts/auth-qa/browser.py` with Playwright and Chromium once both
+apps are running on loopback. Its pinned standalone setup uses the official
+`supabase/gotrue:v2.199.0` image, disposable PostgreSQL 17, and
+`frontend/scripts/auth-qa/mailbox.py` (requires `aiosmtpd==1.4.6`). Configure
+the standalone service with database search path `auth,public`. Run its
+`auth migrate` command before `auth serve` and restrict its SMTP sink to
+`@example.test`. With the Vite testing proxy, route `/auth/v1` to the
+loopback Auth service using `TRIPPLAN_AUTH_TARGET`; the standalone service
+uses `/auth/v1/verify` for its signup and recovery email paths and
+`http://127.0.0.1:5173/auth/v1` as its external Auth URL.
+
+Set `TRIPPLAN_QA_MAILBOX` to the private local mail folder, `TRIPPLAN_QA_EVIDENCE`
+to a separate output folder, and `TRIPPLAN_QA_CHROMIUM` if using an existing
+Chromium binary. Never upload SMTP messages, Auth logs, or the short-lived
+test token. The restart test needs a verified test token in
+`TRIPPLAN_AUTH_TEST_ACCESS_TOKEN`; the browser test writes a mode-0600
+`restart-token` next to the evidence folder. Delete that token and the SMTP
+contents after the test. Without a disposable verified token the test reports
+a skip, not a pass.
 
 ## API
 
-Host and socket peer checks limit this API to loopback, and writes reject
-all browser Origins except the exact configured frontend origin
-(`TRIPPLAN_FRONTEND_ORIGIN`, default `http://127.0.0.1:5173`). Loopback CLI
-requests with no Origin header still work. Use a **local** same-origin frontend proxy for
-`/api`. Never expose the API or that proxy publicly or on a LAN. A request
-to sign in opens a session for the single synthetic owner; it checks no real
-identity. Anyone on the same computer can open their own local demo session.
-The cookie works over local HTTP by design. These are not production auth
-or TLS protections. Do not use the local demo for private/real data.
+Host and peer checks limit the API to loopback. Writes reject browser Origins
+other than `TRIPPLAN_FRONTEND_ORIGIN` (default `http://127.0.0.1:5173`).
+Use a local same-origin frontend proxy for `/api`. Do not expose the proxy or
+API to the public or to a LAN.
 
-- `GET/POST/DELETE /api/session`: check, create, and fully revoke a local
-  session. The cookie is HttpOnly and SameSite=Strict; only its SHA-256
-  digest is stored. Sessions last 12 hours, or until sign-out.
-- Signed-in demo sessions can list, create and edit trips. The owner details
-  report `access: "owner"`. Trip details return a `revision` read consistently
-  with the activities. An activity PUT requires that value as `expectedRevision`;
-  stale edits return 409. Only one edit from a snapshot can win.
+- `GET /api/session` reports whether the request has a current verified account.
+- Password and email verification operations go directly to Supabase through
+  its official client. TripPlan never handles account passwords.
+- Private trip reads, edits, imports, and share-link rotation require the
+  verified creator identity. A current read-only link grants viewer access only.
+- Trip details include a `revision`; stale activity updates return HTTP 409.
 - `POST /api/trips/{id}/share-link` creates a new read-only key each call,
   invalidating the previous one. An anonymous client can send that key in
   `X-Trip-View-Key` when reading this specific trip and receives
@@ -80,5 +110,4 @@ or TLS protections. Do not use the local demo for private/real data.
 
 The code separates HTTP routing (`endpoints/`), business rules (`services/`),
 storage (`repositories/`), data contracts (`models/`), and common helpers
-(`utils/`). Still pending: real identity and
-authorization, production deployment, and the other TripPlan feature areas.
+(`utils/`). Still pending: editor invitations, deployment, and the other TripPlan feature areas.

@@ -21,13 +21,20 @@ class ItineraryService:
     def __init__(self, repository: ItineraryRepository):
         self.repository = repository
 
-    def list_trips(self) -> list[TripSummary]:
-        return list(self.repository.list_trips())
+    def list_trips(self, owner_id: UUID) -> list[TripSummary]:
+        return list(self.repository.list_trips(owner_id))
 
-    def create_trip(self, draft: TripDraft) -> Trip:
+    def create_trip(self, draft: TripDraft, owner_id: UUID) -> Trip:
         summary = TripSummary(id=uuid4(), **draft.model_dump())
-        self.repository.create_trip(summary)
+        self.repository.create_trip(summary, owner_id)
         return self._assemble(summary, 0, {})
+
+    def is_owner(self, trip_id: UUID, owner_id: UUID | None) -> bool:
+        return owner_id is not None and self.repository.is_owner(trip_id, owner_id)
+
+    def require_owner(self, trip_id: UUID, owner_id: UUID) -> None:
+        if not self.is_owner(trip_id, owner_id):
+            raise NotFound("Trip not found.")
 
     def get_trip(self, trip_id: UUID) -> Trip:
         snapshot = self.repository.read_itinerary(trip_id)

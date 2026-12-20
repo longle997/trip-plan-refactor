@@ -9,12 +9,10 @@ from ..models.itinerary import (
 from ..models.session import ShareLink
 from ..services.itinerary import ItineraryService
 from ..utils.calendar import IsoDate
-from .session import is_signed_in, require_owner
+from .session import SignedIn, User
 
 router = APIRouter(prefix="/api")
 TripDay = Annotated[IsoDate, Path()]
-OwnerStatus = Annotated[bool, Depends(is_signed_in)]
-OWNER_ONLY = [Depends(require_owner)]
 
 
 def service_for(request: Request) -> ItineraryService:
@@ -33,43 +31,47 @@ def get_health() -> dict[str, str]:
     return {"status": "ok"}
 
 
-@router.get("/trips", dependencies=OWNER_ONLY)
-def list_trips(service: Service) -> list[TripSummary]:
-    return service.list_trips()
+@router.get("/trips")
+def list_trips(service: Service, user: SignedIn) -> list[TripSummary]:
+    return service.list_trips(user)
 
 
-@router.post("/trips", status_code=201, dependencies=OWNER_ONLY)
-def create_trip(body: TripDraft, service: Service) -> AccessibleTrip:
-    return describe_access(service.create_trip(body), "owner")
+@router.post("/trips", status_code=201)
+def create_trip(body: TripDraft, service: Service, user: SignedIn) -> AccessibleTrip:
+    return describe_access(service.create_trip(body, user), "owner")
 
 
 @router.get("/trips/{trip_id}")
 def get_trip(
-    trip_id: UUID, service: Service, owner: OwnerStatus,
+    trip_id: UUID, service: Service, user: User,
     view_key: Annotated[str | None, Header(alias="X-Trip-View-Key")] = None,
 ) -> AccessibleTrip:
-    if owner:
+    if service.is_owner(trip_id, user):
         return describe_access(service.get_trip(trip_id), "owner")
     return describe_access(service.get_shared_trip(trip_id, view_key), "viewer")
 
 
-@router.post("/trips/{trip_id}/days/{day}/activities", status_code=201, dependencies=OWNER_ONLY)
-def create_activity(trip_id: UUID, day: TripDay, body: ActivityDraft, service: Service) -> Activity:
+@router.post("/trips/{trip_id}/days/{day}/activities", status_code=201)
+def create_activity(trip_id: UUID, day: TripDay, body: ActivityDraft, service: Service, user: SignedIn) -> Activity:
+    service.require_owner(trip_id, user)
     return service.create_activity(trip_id, day, body)
 
 
-@router.put("/trips/{trip_id}/days/{day}/activities/{activity_id}", dependencies=OWNER_ONLY)
+@router.put("/trips/{trip_id}/days/{day}/activities/{activity_id}")
 def edit_activity(
-    trip_id: UUID, day: TripDay, activity_id: UUID, body: ActivityEdit, service: Service
+    trip_id: UUID, day: TripDay, activity_id: UUID, body: ActivityEdit, service: Service, user: SignedIn
 ) -> Activity:
+    service.require_owner(trip_id, user)
     return service.edit_activity(trip_id, day, activity_id, body)
 
 
-@router.post("/trips/{trip_id}/share-link", dependencies=OWNER_ONLY)
-def rotate_share_link(trip_id: UUID, service: Service) -> ShareLink:
+@router.post("/trips/{trip_id}/share-link")
+def rotate_share_link(trip_id: UUID, service: Service, user: SignedIn) -> ShareLink:
+    service.require_owner(trip_id, user)
     return ShareLink(key=service.rotate_share_key(trip_id))
 
 
-@router.post("/trips/{trip_id}/itinerary-import", dependencies=OWNER_ONLY)
-def import_itinerary(trip_id: UUID, body: ItineraryImport, service: Service) -> AccessibleTrip:
+@router.post("/trips/{trip_id}/itinerary-import")
+def import_itinerary(trip_id: UUID, body: ItineraryImport, service: Service, user: SignedIn) -> AccessibleTrip:
+    service.require_owner(trip_id, user)
     return describe_access(service.import_activities(trip_id, body), "owner")

@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 
 from tripplan.main import create_app
 from pg_fixture import create_schema
+from identity_fixture import FixtureIdentity, OWNER_HEADER
 
 
 class RevisionTests(TestCase):
@@ -15,9 +16,9 @@ class RevisionTests(TestCase):
 
     def client(self):
         client = self.enterContext(TestClient(
-            create_app(self.database), base_url="http://localhost", client=("127.0.0.1", 0)
+            create_app(self.database, identity=FixtureIdentity()), base_url="http://localhost", client=("127.0.0.1", 0)
         ))
-        client.post("/api/session").raise_for_status()
+        client.headers.update(OWNER_HEADER)
         return client
 
     def test_concurrent_edits_one_wins_and_stale_replace_is_rejected(self):

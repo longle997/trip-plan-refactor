@@ -2,6 +2,8 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { ItineraryPage } from '@/features/itinerary/itinerary-page'
 import { HomePage } from '@/features/trips/home-page'
+import { AuthCallback } from '@/features/session/auth-callback'
+import { authReturn } from '@/features/session/auth-return'
 import { SessionProvider } from '@/features/session/session-provider'
 import { parseReadOnlyKey } from '@/features/sharing/share-link'
 import { LanguageProvider } from '@/shared/lib/i18n'
@@ -16,7 +18,7 @@ const tripId = pathTripId(window.location.pathname)
 const root = document.getElementById('root')
 if (!root) throw new Error('TripPlan needs a page root')
 createRoot(root).render(<StrictMode>
-  <LanguageProvider><SessionProvider>
+  <LanguageProvider>{authReturn(new URL(window.location.href)) ? <AuthCallback /> : <SessionProvider>
     {tripId ? <ItineraryPage id={tripId} viewKey={parseReadOnlyKey(window.location.search)} /> : <HomePage />}
-  </SessionProvider></LanguageProvider>
+  </SessionProvider>}</LanguageProvider>
 </StrictMode>)

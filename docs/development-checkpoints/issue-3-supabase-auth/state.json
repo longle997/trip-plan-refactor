@@ -1,0 +1,9 @@
+{
+  "task": "issue-3-supabase-auth",
+  "revision": 1,
+  "stage": "verified_awaiting_review",
+  "base": "e164395e9f238de28579be47c4dd7cadb75e7257",
+  "approval": "Revision 1 approved on December 19, 2026 at 17:38 Vietnam time.",
+  "evidence": "results.md",
+  "next": "Review the verified branch. Keep issue #3 open until the code is merged."
+}
