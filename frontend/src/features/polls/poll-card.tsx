@@ -1,4 +1,4 @@
-import { BedDouble, CarFront, Check, ChevronDown, Crown, Footprints, Pencil, Trash2 } from 'lucide-react'
+import { BedDouble, CarFront, Check, ChevronDown, CornerDownRight, Crown, Footprints, Pencil, Trash2 } from 'lucide-react'
 import type { Poll } from '@/shared/lib/contracts'
 import { cn } from '@/shared/lib/utils'
 import { Button } from '@/shared/ui/button'
@@ -8,9 +8,10 @@ import { memberLabels, pollResults } from './poll-model'
 
 const icons = { activity: Footprints, hotel: BedDouble, transit: CarFront, rentalVehicles: CarFront }
 
-export function PollCard({ poll, c, locale, access, expanded, onToggle, open, revision }: {
+export function PollCard({ poll, c, locale, access, expanded, onToggle, open, revision, useOption }: {
   poll: Poll; c: PollCopy; locale: string; access: 'owner' | 'editor' | 'viewer'; expanded: boolean; onToggle: () => void
   open: (state: PollDialogState, button: HTMLButtonElement) => void; revision: number
+  useOption?: (name: string) => void
 }) {
   const Icon = icons[poll.category]
   const contentId = 'poll-content-' + poll.id
@@ -59,6 +60,9 @@ export function PollCard({ poll, c, locale, access, expanded, onToggle, open, re
                   <strong className="min-w-0 flex-1 text-sm wrap-anywhere">{option.name}</strong>
                   {option.leading && <span role="img" aria-label={c.leading}><Crown aria-hidden="true" className="size-4 text-amber-700" /></span>}
                   <span className="text-xs text-muted-foreground tabular-nums">{option.count} {locale.startsWith('en') && option.count === 1 ? 'vote' : c.votes} ({option.percent}%)</span>
+                  {canEdit && useOption && <Button type="button" variant="outline" size="icon" className="size-11 shrink-0 md:size-8"
+                    aria-label={`${c.useOption}: ${option.name} (${poll.title})`} title={c.useOption}
+                    onClick={() => useOption(option.name)}><CornerDownRight aria-hidden="true" /></Button>}
                 </div>
                 <span aria-hidden="true" className="h-1.5 overflow-hidden rounded-full bg-muted"><span className="block h-full rounded-full bg-primary/80" style={{ width: option.percent + '%' }} /></span>
               </li>)}

@@ -1,0 +1,7 @@
+# Issue #11 · Poll option to trip entry
+- Scope approved by Long's standing queue and prior baseline decision: restore the original option-result shortcut, no new business rules, APIs or schema. Base is the exact verified unmerged workbook commit ac5487c3; destination branch/PR is stacked, no merge/deploy.
+- Original evidence: Vote.jsx renders the control per option to editors; main.jsx routes to the correct section; Itinerary.jsx seeds the first day's activity title; Sections.jsx seeds the lodging, ride, or rental name. Existing reference desktop/mobile frames show the collapsed poll and add activity dialogs; compare unchanged baseline layout and reuse forms for the missing expanded interaction.
+- AC1: Owner/editor can open a new draft for activity, hotel, ride and rental; correct navigation and prefill; blank required fields remain required. Viewer has no option action.
+- AC2: Opening, dismissing, or navigating away leaves the trip unchanged. Normal Add after dismissal is blank; explicit Save persists exactly one record with existing permissions and validation. Do not surface a destination that is hidden.
+- AC3: Responsive icon has accessible bilingual name and mobile touch target. Focus lands in the editor; on close, return to destination's visible Add when possible.
+- Proof: four-day bilingual Playwright RED/GREEN, poll ballot regression, frontend suite/build. Do not call this complete feature parity; continue the next #11 slice.
