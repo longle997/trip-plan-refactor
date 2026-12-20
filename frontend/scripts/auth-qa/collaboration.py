@@ -76,8 +76,13 @@ def run(browser, profile):
 
         e.get_by_role("button", name="Sửa hoạt động" if vi else "Edit activity", exact=True).first.click()
         dialog = e.get_by_role("dialog")
-        dialog.get_by_label("Tên hoạt động" if vi else "Activity title", exact=True).fill("Editor saved activity")
-        dialog.get_by_role("button", name="Lưu hoạt động" if vi else "Save activity", exact=True).click()
+        dialog.locator("#activity-title").fill("Editor saved activity")
+        with e.expect_response(lambda response: response.request.method == "PUT"
+                               and response.url.startswith(api + "/days/")
+                               and response.url.endswith("/activities/" + first["id"])) as saved_activity:
+            dialog.get_by_role("button", name="Lưu hoạt động" if vi else "Save activity", exact=True).click()
+        assert saved_activity.value.status == 200, f"Edit returned {saved_activity.value.status}"
+        expect(dialog).to_have_count(0, timeout=20000)
         expect(e.get_by_text("Editor saved activity", exact=True)).to_be_visible()
         snapshot = p.request.get(api, headers=owner_bearer).json()
         update_url = activity_url + "/" + first["id"]
