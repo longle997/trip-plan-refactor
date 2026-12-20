@@ -82,7 +82,7 @@ function Workspace({ trip, viewKey, save, saveDay, deleteDay, deleteActivity, sa
     else if (editor?.prefillTitle && canEdit) return
     const panel = content.current?.querySelector<HTMLElement>('[data-workspace-panel]:not([hidden])')
     panel?.querySelector<HTMLElement>('h2')?.focus({ preventScroll: true })
-    panel?.scrollIntoView({ block: 'start' })
+    window.scrollTo({ top: 0, behavior: 'instant' })
   }, [active, canEdit, editor?.prefillTitle, sectionPrefill])
 
   function usePollOption(category: PollCategory, name: string) {

@@ -57,12 +57,12 @@ export function WorkspaceNavigation({ trip, active, mobile }: { trip: Trip; acti
   }, [active, mobile, visibleCount])
 
   const links = <nav ref={nav} aria-label={t('navigation')}
-    className={cn('grid gap-1', mobile && 'h-[calc(var(--workspace-dock-height)-1px)] grid-flow-col auto-cols-[minmax(70px,1fr)] gap-0 overflow-x-auto overscroll-x-contain [scrollbar-width:none]')}>
+    className={cn('grid gap-1', mobile && 'h-[calc(var(--workspace-dock-height)-1px)] grid-flow-col auto-cols-[20%] gap-0 overflow-x-auto overscroll-x-contain snap-x snap-proximity [scrollbar-width:none]')}>
     {trip.sections.filter(item => item.visible).map(({ id }) => {
       const Icon = id === 'itinerary' || id === 'members' || id === 'expenses' || id === 'polls' || id === 'lodging' || id === 'transport' || id === 'favorites' ? icons[id] : Table2
       return <a key={id} href={'#' + id} aria-current={active === id ? 'page' : undefined}
         className={cn('flex min-w-0 items-center gap-2.5 rounded-lg px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
-          mobile ? 'flex-col justify-center gap-1 px-1 py-1 text-[11px] leading-none' : 'min-h-10',
+          mobile ? 'snap-start flex-col justify-center gap-1 px-1 py-1 text-[11px] leading-none' : 'min-h-10',
           active === id ? 'bg-secondary font-bold text-foreground' : 'text-muted-foreground hover:bg-secondary/60')}>
         <Icon aria-hidden="true" className="size-[18px] shrink-0 text-foreground" />
         <span className={mobile ? 'max-w-full truncate' : 'min-w-0 wrap-break-word'}>{sectionLabel(trip, id, t)}</span>
@@ -79,7 +79,7 @@ export function WorkspaceNavigation({ trip, active, mobile }: { trip: Trip; acti
 
   const signedIn = session.status === 'ready' && session.data.signedIn
   return <aside className="sticky top-0 hidden h-dvh w-64 flex-col gap-6 overflow-y-auto border-r border-border/70 bg-card px-4 pt-4 pb-2 lg:flex">
-    <div className="px-2 py-2"><Brand /></div>
+    <div className="px-2 py-2"><Brand workspace /></div>
     <div>
       <p className="mb-2 px-2 text-[11px] font-bold tracking-wider text-muted-foreground uppercase">{t('yourTrips')}</p>
       <p className="flex min-h-10 min-w-0 items-center gap-2.5 rounded-lg bg-secondary px-3 py-2 text-sm font-bold">

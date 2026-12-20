@@ -40,7 +40,8 @@ def check(playwright, browser, profile, width, height, locale, labels):
         link.focus()
         link.press("Enter")
     expect(link).to_have_attribute("aria-current", "page")
-    expect(page.get_by_role("heading", name=members, exact=True)).to_be_focused()
+    roster_heading = "Thành viên chuyến đi" if locale == "vi-VN" else "Trip members"
+    expect(page.get_by_role("heading", name=roster_heading, exact=True)).to_be_focused()
     page.get_by_role("button", name=add, exact=True).click()
     dialog = page.get_by_role("dialog")
     dialog.get_by_label(name, exact=True).fill("An Nguyễn")

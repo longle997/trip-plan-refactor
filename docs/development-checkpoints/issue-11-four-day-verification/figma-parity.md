@@ -20,3 +20,11 @@ The opening batch targets desktop/mobile itinerary, members and Add/Edit Activit
 - On the current change, Playwright passed the targeted suite at 390×844 Vietnamese, 1280×720 Vietnamese, and 390×844 English on disposable Auth and PostgreSQL. It checked Add/Edit Activity, cancel with unchanged API state, focus restoration, pinned mobile Member Add, and no document-wide horizontal overflow.
 - All 47 frontend unit tests and the build passed. The wider browser regression suite is separate from that result.
 - Image comparisons confirmed the revised bottom sheet and mobile actions, not pixel parity. Activity day/time presentation and delete affordance, member heading/spacing, and shared workspace chrome still differ. Continue the screen-by-screen audit before requesting visual sign-off.
+
+## Shared workspace pass (Dec 20)
+
+- Render the original workspace mark, compact mobile Share label, and five equal slots across the mobile dock. The remaining tabs are still scrollable. Keep the language picker accessible, even though the original references do not show it.
+- Place the desktop breadcrumb, trip switch, language picker, sign-out and Share in one flow so the controls no longer overlap. Section navigation preserves heading focus without shifting the cover off-screen.
+- Match the roster heading, mobile contact cards, and desktop table structure (number, avatar/name, phone and actions). Keep roster contact and edit controls out of viewer pages; retain the permission explanation in the member editor. Do not add nonfunctional controls just to match a screenshot.
+- Add browser assertions for the five-slot dock, distinct header controls, Share/focus, section navigation, locale switching and width at 320 px. The baseline failed the first rule: five 70 px items left a partial sixth item at 390 px. The intended corrected width is 78 px.
+- Still open: itinerary row and desktop controls, workspace banner differences in viewer states, and the rest of the frame-by-frame sweep. Keep the draft open and use the consolidated scan for user review.

@@ -57,6 +57,8 @@ export const english = {
   sectionMap: "View map",
 
   members: "Members",
+  memberRosterHeading: "Trip members",
+  memberRosterSubtitle: "Names and phone numbers for your group.",
   memberName: "Member name",
   memberPhone: "Phone (optional)",
   rosterPhone: "Phone",
@@ -99,6 +101,7 @@ export const english = {
   authPasswordChanged: "Password updated. Sign in with your new password.",
   signInToPlan: 'Sign in to create and view your private trips.',
   shareTrip: 'Share trip',
+  shareShort: 'Share',
   editorAccess: "Editor access",
   editorsManage: "Manage editor access",
   editorsDescription: "Grant access by email. The verified account can edit after it opens TripPlan. No invitation email is sent.",
@@ -300,6 +303,8 @@ export const vietnamese = {
   sectionMap: "Xem bản đồ",
 
   members: "Thành viên",
+  memberRosterHeading: "Thành viên chuyến đi",
+  memberRosterSubtitle: "Danh sách tên và số điện thoại của nhóm.",
   memberName: "Tên thành viên",
   memberPhone: "Điện thoại (không bắt buộc)",
   rosterPhone: "Số điện thoại",
@@ -342,6 +347,7 @@ export const vietnamese = {
   authPasswordChanged: "Mật khẩu đã đổi. Hãy đăng nhập bằng mật khẩu mới.",
   signInToPlan: 'Đăng nhập để tạo và xem chuyến đi riêng của bạn.',
   shareTrip: 'Chia sẻ chuyến đi',
+  shareShort: 'Chia sẻ',
   editorAccess: "Quyền chỉnh sửa",
   editorsManage: "Quản lý quyền chỉnh sửa",
   editorsDescription: "Cấp quyền theo email. Tài khoản đã xác nhận email có thể chỉnh sửa khi mở TripPlan. Hệ thống không gửi email mời.",
