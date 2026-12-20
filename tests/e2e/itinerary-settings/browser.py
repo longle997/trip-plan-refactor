@@ -1,17 +1,19 @@
 """Local Playwright + real HTTP/database smoke of the new day controls.
 
-Fixture identity only: this does not claim verification of Supabase sign-in.
-Run against the disposable loopback harness, never against a live instance.
+Default mode uses fixture identity; TRIPPLAN_QA_REAL_AUTH=1 uses disposable Supabase.
+Only run against loopback services and synthetic data, never a live instance.
 """
 import os
 from pathlib import Path
 from urllib.parse import urlsplit
+from uuid import uuid4
 
 from playwright.sync_api import expect, sync_playwright
 
 BASE = os.getenv("TRIPPLAN_BROWSER_QA_BASE", "http://127.0.0.1:5173")
 assert urlsplit(BASE).hostname == "127.0.0.1"
 EVIDENCE = Path(os.environ["TRIPPLAN_BROWSER_EVIDENCE"])
+REAL_AUTH = os.getenv("TRIPPLAN_QA_REAL_AUTH") == "1"
 
 PROFILES = (
     ("desktop-en", 1280, 720, "en-US", {
@@ -19,26 +21,61 @@ PROFILES = (
         "add_activity": "Add activity", "activity": "Activity title", "edit": "Edit activity",
         "save_activity": "Save activity", "delete_activity": "Delete activity", "date_missing": "No date set",
         "delete_day": "Delete day", "delete": "Confirm deletion", "cancel": "Cancel", "all": "All days",
-        "settings_trip": "Trip settings", "save_trip": "Save settings", "clock": "By clock time",
+        "settings_trip": "Trip settings", "save_trip": "Save settings", "clock": "By clock time", "grouped": "By time of day", "sign_in": "Sign in", "password": "Password",
+        "columns": "Manage columns", "add_column": "Add column", "save_columns": "Save columns",
+        "column_type": "Column type", "column_name": "Column name", "column_options": "Options, one per line",
+        "remove_column": "Remove column", "move_up": "Move up",
     }),
     ("mobile-vi", 390, 844, "vi-VN", {
         "add": "Thêm ngày", "settings": "Cài đặt ngày", "date": "Ngày", "save": "Lưu ngày",
         "add_activity": "Thêm hoạt động", "activity": "Tên hoạt động", "edit": "Sửa hoạt động",
         "save_activity": "Lưu hoạt động", "delete_activity": "Xóa hoạt động", "date_missing": "Chưa đặt ngày",
         "delete_day": "Xóa ngày", "delete": "Xác nhận xóa", "cancel": "Hủy", "all": "Tất cả ngày",
-        "settings_trip": "Cài đặt chuyến đi", "save_trip": "Lưu cài đặt", "clock": "Theo giờ",
+        "settings_trip": "Cài đặt chuyến đi", "save_trip": "Lưu cài đặt", "clock": "Theo giờ", "grouped": "Theo buổi", "sign_in": "Đăng nhập", "password": "Mật khẩu",
+        "columns": "Quản lý cột", "add_column": "Thêm cột", "save_columns": "Lưu cột",
+        "column_type": "Loại cột", "column_name": "Tên cột", "column_options": "Mỗi lựa chọn một dòng",
+        "remove_column": "Xóa cột", "move_up": "Di chuyển lên",
     }),
 )
 
 
-def test_profile(browser, name, width, height, locale, labels):
+def real_owner_api(playwright, page, labels):
+    import jwt
+    from time import time
+    provider = os.environ["TRIPPLAN_SUPABASE_AUTH_URL"]
+    assert urlsplit(provider).hostname == "127.0.0.1"
+    service = jwt.encode({"role": "service_role", "exp": int(time()) + 300},
+                         os.environ["GOTRUE_JWT_SECRET"], algorithm="HS256")
+    email, password = f"{uuid4().hex}@example.test", "TripQA-" + uuid4().hex
+    admin = playwright.request.new_context(extra_http_headers={"Authorization": "Bearer " + service})
+    try:
+        response = admin.post(provider + "/admin/users", data={"email": email, "password": password, "email_confirm": True})
+        assert response.ok, f"Synthetic user creation returned {response.status}"
+    finally:
+        admin.dispose()
+    page.goto(BASE)
+    page.get_by_role("button", name=labels["sign_in"], exact=True).click()
+    dialog = page.get_by_role("dialog")
+    dialog.get_by_label("Email", exact=True).fill(email)
+    dialog.get_by_label(labels["password"], exact=True).fill(password)
+    with page.expect_response(lambda response: response.url == BASE + "/auth/v1/token?grant_type=password"
+                              and response.status == 200) as result:
+        dialog.get_by_role("button", name=labels["sign_in"], exact=True).click()
+    return playwright.request.new_context(
+        extra_http_headers={"Authorization": "Bearer " + result.value.json()["access_token"]},
+    )
+
+
+def test_profile(playwright, browser, name, width, height, locale, labels):
     owner = browser.new_context(
         viewport={"width": width, "height": height}, locale=locale,
-        has_touch=width < 500, extra_http_headers={"Authorization": "Bearer test-only-owner"},
+        has_touch=width < 500, extra_http_headers=None if REAL_AUTH else {"Authorization": "Bearer test-only-owner"},
     )
     errors = []
+    api = None
     try:
-        api = owner.request
+        page = owner.new_page()
+        api = real_owner_api(playwright, page, labels) if REAL_AUTH else owner.request
         start, end = "2027-02-12", "2027-02-15"
         response = api.post(BASE + "/api/trips", data={"title": "Bốn ngày ở Đà Lạt", "startDate": start, "endDate": end})
         assert response.ok, response.text()
@@ -50,7 +87,6 @@ def test_profile(browser, name, width, height, locale, labels):
                 "title": title, "time": "09:30", "location": "Đà Lạt", "notes": "Synthetic fixture",
             }).ok
 
-        page = owner.new_page()
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.goto(page_url)
         expect(page.get_by_role("heading", name="Bốn ngày ở Đà Lạt")).to_be_visible()
@@ -77,6 +113,7 @@ def test_profile(browser, name, width, height, locale, labels):
         button("add_activity").click()
         expect(dialog).to_be_visible()
         dialog.locator("#activity-title").fill("Chợ đêm · added without date")
+        dialog.locator("#activity-day-part").select_option("evening")
         button("save_activity").click()
         expect(page.get_by_text("Chợ đêm · added without date", exact=True)).to_be_visible()
 
@@ -87,6 +124,7 @@ def test_profile(browser, name, width, height, locale, labels):
         expect(page.get_by_text("Chợ đêm · added without date", exact=True)).to_be_visible()
         saved = api.get(endpoint).json()["days"][-1]
         assert saved["id"] == day["id"] and saved["date"] == "2027-02-19"
+        assert saved["activities"][0]["dayPart"] == "evening" and saved["activities"][0]["time"] == ""
         page.reload()
         expect(page.get_by_text("Cầu Đất", exact=True)).to_be_visible()
         button("all").click()
@@ -121,17 +159,72 @@ def test_profile(browser, name, width, height, locale, labels):
         expect(page.get_by_role("heading", name="Đà Lạt · phiên bản mới")).to_be_visible()
         expect(button("clock")).to_have_attribute("aria-pressed", "true")
 
+        button("columns").click()
+        button("add_column").click()
+        dialog.get_by_label(labels["column_name"] + " 1", exact=True).fill("Meeting point")
+        button("add_column").click()
+        dialog.get_by_label(labels["column_name"] + " 2", exact=True).fill("Priority")
+        dialog.get_by_label(labels["column_type"] + " 2", exact=True).select_option("select")
+        dialog.get_by_label(labels["column_options"], exact=True).fill("High\nLow")
+        dialog.get_by_role("button", name=labels["move_up"] + " 2", exact=True).click()
+        button("save_columns").click()
+        expect(dialog).to_have_count(0)
+        table = page.locator("[data-itinerary-grid]")
+        expect(table).to_be_visible()
+        names = api.get(endpoint).json()["columns"]
+        assert [column["label"] for column in names] == ["Priority", "Meeting point"]
+        if width < 500:
+            assert table.evaluate("(element) => element.scrollWidth > element.clientWidth")
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        table.get_by_role("button", name=labels["edit"], exact=True).click()
+        dialog.get_by_label("Priority", exact=True).select_option("High")
+        dialog.get_by_label("Meeting point", exact=True).fill("Booking lobby")
+        button("save_activity").click()
+        expect(dialog).to_have_count(0)
+        page.reload()
+        expect(table.get_by_text("Booking lobby", exact=True)).to_be_attached()
+        table.get_by_text("Booking lobby", exact=True).scroll_into_view_if_needed()
+        page.screenshot(path=EVIDENCE / f"{name}-custom-columns.png", animations="disabled")
+        table.get_by_role("button", name=labels["columns"] + ": Meeting point", exact=True).click()
+        dialog.get_by_label(labels["column_name"] + " 2", exact=True).fill("Pickup")
+        button("save_columns").click()
+        expect(dialog).to_have_count(0)
+        expect(table.get_by_text("Booking lobby", exact=True)).to_be_attached()
+        table.get_by_role("button", name=labels["columns"] + ": Pickup", exact=True).click()
+        dialog.get_by_role("button", name=labels["remove_column"], exact=True).nth(1).click()
+        button("save_columns").click()
+        expect(dialog.get_by_role("status")).to_contain_text("Pickup")
+        button("cancel").click()
+        expect(table.get_by_text("Booking lobby", exact=True)).to_be_attached()
+        table.get_by_role("button", name=labels["columns"] + ": Pickup", exact=True).click()
+        dialog.get_by_role("button", name=labels["remove_column"], exact=True).nth(1).click()
+        button("save_columns").click()
+        button("delete").click()
+        expect(dialog).to_have_count(0)
+        expect(table.get_by_text("Booking lobby", exact=True)).to_have_count(0)
+        expect(table.get_by_text("High", exact=True)).to_be_attached()
+        button("grouped").click()
+        expect(button("grouped")).to_have_attribute("aria-pressed", "true")
+        expect(table.get_by_text("High", exact=True)).to_be_attached()
+        button("clock").click()
+        expect(button("clock")).to_have_attribute("aria-pressed", "true")
+        expect(table.get_by_text("High", exact=True)).to_be_attached()
+
         share = api.post(endpoint + "/share-link").json()["key"]
         viewer = browser.new_context(viewport={"width": width, "height": height}, locale=locale)
         with_view = viewer.new_page()
         with_view.goto(f"{page_url}?key={share}")
         expect(with_view.get_by_text("Cầu Đất", exact=True)).to_be_visible()
         expect(with_view.get_by_role("button", name=labels["add"], exact=True)).to_have_count(0)
+        expect(with_view.get_by_role("button", name=labels["columns"], exact=True)).to_have_count(0)
+        expect(with_view.get_by_text("High", exact=True)).to_be_attached()
         expect(with_view.get_by_role("button", name=labels["edit"], exact=True)).to_have_count(0)
         viewer.close()
         assert not errors, errors
-        print(f"PASS {name}: four-day overflow, add undated, edit date, reload, cancel/confirm deletion saved trip defaults and viewer controls")
+        print(f"PASS {name}: four-day overflow, add undated, edit date, reload, cancel/confirm deletion, saved defaults, day part, custom columns and viewer controls")
     finally:
+        if REAL_AUTH and api is not None:
+            api.dispose()
         owner.close()
 
 
@@ -141,5 +234,5 @@ with sync_playwright() as playwright:
         executable_path=os.getenv("TRIPPLAN_CHROMIUM_PATH"), args=["--no-sandbox", "--disable-dev-shm-usage"],
     )
     for profile in PROFILES:
-        test_profile(browser, *profile)
+        test_profile(playwright, browser, *profile)
     browser.close()

@@ -32,3 +32,13 @@ test('activities are sorted chronologically in morning, afternoon and evening, w
   ])
   assert.equal(rows[0].id, 'five')
 })
+
+test('an explicit day part overrides the clock and works without a start time', () => {
+  const rows = [
+    { id: 'dinner', title: 'Dinner', time: '08:30', dayPart: 'evening' as const, location: '', notes: '' },
+    { id: 'coffee', title: 'Coffee', time: '', dayPart: 'morning' as const, location: '', notes: '' },
+  ]
+  assert.deepEqual(groupActivities(rows).map(([part, values]) => [part, values.map(row => row.id)]), [
+    ['morning', ['coffee']], ['evening', ['dinner']],
+  ])
+})

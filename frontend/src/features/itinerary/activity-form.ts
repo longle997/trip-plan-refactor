@@ -27,6 +27,6 @@ export function sortActivities(activities: Activity[]) {
 
 export function groupActivities(activities: Activity[]): [Period, Activity[]][] {
   const sorted = sortActivities(activities)
-  return periods.map<[Period, Activity[]]>(value => [value, sorted.filter(activity => period(activity.time) === value)])
+  return periods.map<[Period, Activity[]]>(value => [value, sorted.filter(activity => (activity.dayPart ?? period(activity.time)) === value)])
     .filter(([, rows]) => rows.length > 0)
 }

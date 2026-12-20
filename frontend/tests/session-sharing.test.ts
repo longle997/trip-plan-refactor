@@ -95,3 +95,15 @@ test('trip settings save the title and default schedule with the revision being 
     ['/api/trips/trip/settings', 'PUT', { title: 'Revised tour', itineraryMode: 'chronological', expectedRevision: 7 }],
   ])
 })
+
+test('column settings bind deletion to explicit IDs and the snapshot revision', async t => {
+  const calls: [string, RequestInit | undefined][] = []
+  t.mock.method(globalThis, 'fetch', async (url: string, options?: RequestInit) => {
+    calls.push([url, options])
+    return Response.json({ columns: [] })
+  })
+  await tripApi.saveColumns('trip', { columns: [], confirmRemovedIds: ['removed'], expectedRevision: 11 })
+  assert.deepEqual(calls.map(([url, options]) => [url, options?.method, JSON.parse(String(options?.body))]), [
+    ['/api/trips/trip/columns', 'PUT', { columns: [], confirmRemovedIds: ['removed'], expectedRevision: 11 }],
+  ])
+})

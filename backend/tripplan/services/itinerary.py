@@ -1,7 +1,7 @@
 from datetime import date
 from uuid import UUID, uuid4
 
-from ..models.itinerary import Activity, ActivityDraft, ActivityEdit, DayEdit, ItineraryImport, ItineraryPreferences, Trip, TripAccess, TripDraft, TripSummary
+from ..models.itinerary import Activity, ActivityDraft, ActivityEdit, DayEdit, ItineraryColumnsEdit, ItineraryImport, ItineraryPreferences, Trip, TripAccess, TripDraft, TripSummary
 from ..repositories.collaboration import AccessDenied, EditorRole
 from ..repositories.itinerary import ItineraryRepository, MissingDay, Snapshot
 from ..utils.tokens import new_token, token_digest
@@ -44,11 +44,14 @@ class ItineraryService:
         return self._from_snapshot(snapshot)
 
     def _from_snapshot(self, snapshot: Snapshot) -> Trip:
-        summary, revision, days, mode = snapshot
-        return Trip(**summary.model_dump(), revision=revision, itinerary_mode=mode, days=days)
+        summary, revision, days, mode, columns = snapshot
+        return Trip(**summary.model_dump(), revision=revision, itinerary_mode=mode, days=days, columns=columns)
 
     def update_preferences(self, trip_id: UUID, actor: UUID, draft: ItineraryPreferences) -> None:
         self.repository.update_preferences(trip_id, actor, draft)
+
+    def update_columns(self, trip_id: UUID, actor: UUID, draft: ItineraryColumnsEdit) -> None:
+        self.repository.update_columns(trip_id, actor, draft)
 
     def change_day(self, trip_id: UUID, actor: UUID, draft: DayEdit, day_id: UUID | None = None) -> None:
         self.repository.change_day(trip_id, actor, draft.expected_revision, draft.date, day_id)
@@ -67,9 +70,13 @@ class ItineraryService:
         self, trip_id: UUID, day: date | UUID, activity_id: UUID, draft: ActivityEdit, actor: UUID
     ) -> Activity:
         activity = Activity(id=activity_id, **draft.model_dump(exclude={"expected_revision"}))
-        if not self.repository.update_activity(trip_id, day, activity, draft.expected_revision, actor):
+        updated = self.repository.update_activity(
+            trip_id, day, activity, draft.expected_revision, actor, set_day_part="day_part" in draft.model_fields_set,
+            set_custom_values="custom_values" in draft.model_fields_set,
+        )
+        if updated is None:
             raise NotFound("Activity not found.")
-        return activity
+        return updated
 
     def delete_activity(self, trip_id: UUID, day: date | UUID, activity_id: UUID, revision: int, actor: UUID) -> None:
         if not self.repository.delete_activity(trip_id, day, activity_id, revision, actor):

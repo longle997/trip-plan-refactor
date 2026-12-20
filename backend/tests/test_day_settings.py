@@ -95,3 +95,61 @@ class DaySettingsTests(TestCase):
             "title": "Stale title", "itineraryMode": "grouped", "expectedRevision": before["revision"],
         }).status_code, 409)
         self.assertEqual(self.trip(), updated)
+
+    def test_activity_day_part_is_independent_of_start_time(self):
+        day = self.trip()["days"][0]
+        endpoint = self.path + f'/days/{day["id"]}/activities'
+        response = self.client.post(endpoint, json={"title": "Flexible dinner", "time": "08:30", "dayPart": "evening"})
+        self.assertEqual(response.status_code, 201, response.text)
+        saved = self.trip()
+        activity = saved["days"][0]["activities"][0]
+        self.assertEqual((activity["dayPart"], activity["time"]), ("evening", "08:30"))
+        edit = {"title": "Flexible dinner", "time": "", "expectedRevision": saved["revision"]}
+        self.client.put(endpoint + "/" + activity["id"], json=edit).raise_for_status()
+        after = self.trip()
+        activity = after["days"][0]["activities"][0]
+        self.assertEqual((activity["dayPart"], activity["time"]), ("evening", ""))
+        self.client.put(endpoint + "/" + activity["id"], json={
+            **edit, "expectedRevision": after["revision"], "dayPart": None,
+        }).raise_for_status()
+        self.assertIsNone(self.trip()["days"][0]["activities"][0]["dayPart"])
+
+    def test_itinerary_columns_keep_values_on_rename_and_require_confirmed_removal(self):
+        from uuid import uuid4
+        first, second = str(uuid4()), str(uuid4())
+        before = self.trip()
+        day = before["days"][0]["id"]
+        endpoint = self.path + "/columns"
+        columns = [
+            {"id": first, "label": "Meeting time", "kind": "time", "options": []},
+            {"id": second, "label": "Priority", "kind": "select", "options": ["High", "Low"]},
+        ]
+
+        def save(definitions, revision, confirmed=None):
+            return self.client.put(endpoint, json={
+                "columns": definitions, "expectedRevision": revision, "confirmRemovedIds": confirmed or [],
+            })
+
+        self.assertEqual(save(columns, before["revision"]).status_code, 200)
+        activities = self.path + f"/days/{day}/activities"
+        invalid = self.client.post(activities, json={"title": "Wrong time", "customValues": {first: "26:30"}})
+        self.assertEqual(invalid.status_code, 422)
+        values = {first: "07:30", second: "High"}
+        activity = self.client.post(activities, json={"title": "Morning meeting", "customValues": values})
+        self.assertEqual(activity.status_code, 201, activity.text)
+        self.assertEqual(activity.json()["customValues"], values)
+        current = self.trip()
+        changed = [{**columns[1], "label": "Importance"}, columns[0]]
+        self.assertEqual(save(changed, current["revision"]).status_code, 200)
+        renamed = self.trip()
+        self.assertEqual(renamed["columns"], changed)
+        self.assertEqual(renamed["days"][0]["activities"][0]["customValues"], values)
+        dropped_choice = [{**changed[0], "options": ["Low"]}, changed[1]]
+        self.assertEqual(save(dropped_choice, renamed["revision"]).status_code, 422)
+        self.assertEqual(save(changed[1:], renamed["revision"]).status_code, 422)
+        self.assertEqual(save(changed[1:], current["revision"], [second]).status_code, 409)
+        self.assertEqual(self.trip(), renamed)
+        self.assertEqual(save(changed[1:], renamed["revision"], [second]).status_code, 200)
+        finished = self.trip()
+        self.assertEqual(finished["columns"], changed[1:])
+        self.assertEqual(finished["days"][0]["activities"][0]["customValues"], {first: "07:30"})

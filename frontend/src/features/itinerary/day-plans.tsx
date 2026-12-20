@@ -1,12 +1,11 @@
 import { Clock3, MapPin, Pencil, Settings2, Sunrise } from 'lucide-react'
-import type { Activity, ItineraryMode, TripDay } from '@/shared/lib/contracts'
+import type { Activity, ItineraryColumn, ItineraryMode, TripDay } from '@/shared/lib/contracts'
 import { formatDate } from '@/shared/lib/dates'
 import { useLanguage } from '@/shared/lib/i18n'
 import { Button } from '@/shared/ui/button'
 import { groupActivities, sortActivities } from './activity-form'
 import { itineraryMapLink } from './itinerary-map'
-
-type EditActivity = (activity: Activity, trigger: HTMLButtonElement) => void
+import { CustomActivityGrid, type EditActivity, type EditColumn } from './custom-activity-grid'
 
 export type PlanOrder = ItineraryMode
 
@@ -33,9 +32,11 @@ function ActivityRow({ activity, edit }: { activity: Activity; edit?: EditActivi
   </li>
 }
 
-export function DayPlan({ day, number, order, edit, settings }: {
+export function DayPlan({ day, number, order, edit, settings, columns, editColumn }: {
   day: TripDay; number?: number; order: PlanOrder; edit?: EditActivity
   settings?: (trigger: HTMLButtonElement) => void
+  columns: ItineraryColumn[]
+  editColumn?: EditColumn
 }) {
   const { t, locale } = useLanguage()
   const grouped = order === 'grouped' ? groupActivities(day.activities) : null
@@ -47,6 +48,8 @@ export function DayPlan({ day, number, order, edit, settings }: {
     </div>}
     {!day.activities.length
       ? <p className="rounded-lg border border-dashed border-border px-4 py-6 text-sm text-muted-foreground md:rounded-none md:border-0">{t('noActivities')}</p>
+      : columns.length ? <CustomActivityGrid columns={columns} activities={day.activities} order={order}
+        edit={edit} editColumn={editColumn} />
       : <>
         <div className="hidden grid-cols-[7rem_minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1.1fr)_auto] gap-3 border-b border-border bg-muted px-3.5 py-2.5 text-xs font-semibold text-muted-foreground md:grid">
           <span>{t('time')}</span><span>{t('activityTitle')}</span><span>{t('location')}</span><span>{t('notes')}</span>{edit && <span>{t('actions')}</span>}

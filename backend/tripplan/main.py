@@ -16,6 +16,7 @@ from .models.collaboration import Principal
 from .repositories.collaboration import AccessDenied, CollaborationRepository
 from .repositories.database import PostgresDatabase, database_url
 from .repositories.itinerary import InvalidDay, MissingDay, PostgresItineraryRepository, RevisionConflict
+from .repositories.itinerary_columns import InvalidColumn
 from .services.collaboration import CollaborationService, InvalidEditor
 from .services.itinerary import InvalidImport, ItineraryService, NotFound
 from .services.supabase_identity import AuthUnavailable, configured_identity
@@ -64,7 +65,8 @@ def create_app(dsn: str | None = None, *, identity: Identity | None = None) -> F
     @app.exception_handler(InvalidEditor)
     @app.exception_handler(InvalidImport)
     @app.exception_handler(InvalidDay)
-    async def handle_invalid_import(_request: Request, error: InvalidImport | InvalidDay | InvalidEditor) -> JSONResponse:
+    @app.exception_handler(InvalidColumn)
+    async def handle_invalid_import(_request: Request, error: InvalidImport | InvalidDay | InvalidEditor | InvalidColumn) -> JSONResponse:
         return JSONResponse({"detail": str(error)}, status_code=422)
 
     @app.exception_handler(RevisionConflict)
