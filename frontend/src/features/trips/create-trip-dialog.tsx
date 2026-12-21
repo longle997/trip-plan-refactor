@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Plus } from 'lucide-react'
 import { ApiError, tripApi } from '@/shared/lib/api'
+import { cn } from '@/shared/lib/utils'
 import { useLanguage } from '@/shared/lib/i18n'
 import type { MessageKey } from '@/shared/lib/messages'
 import { Button } from '@/shared/ui/button'
@@ -9,7 +10,7 @@ import { Input } from '@/shared/ui/input'
 import { Label } from '@/shared/ui/label'
 import { validateTrip } from './trip-form'
 
-export function CreateTripDialog() {
+export function CreateTripDialog({ triggerClassName }: { triggerClassName?: string }) {
   const { t } = useLanguage()
   const [error, setError] = useState<MessageKey>()
   const [pending, setPending] = useState(false)
@@ -37,13 +38,13 @@ export function CreateTripDialog() {
 
   return <Dialog onOpenChange={() => { if (!pending) setError(undefined) }}>
     <DialogTrigger asChild>
-      <Button className="min-h-11 w-full font-semibold sm:w-auto"><Plus /> {t('createTrip')}</Button>
+      <Button className={cn("min-h-11 w-full font-semibold sm:w-auto", triggerClassName)}><Plus /> {t('createTrip')}</Button>
     </DialogTrigger>
-    <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto bg-card" aria-describedby="create-trip-description" showCloseButton={!pending} closeLabel={t("close")}
+    <DialogContent mobileSheet overlayClassName="bg-foreground/35 backdrop-blur-[2px]" className="max-h-[calc(100dvh-2rem)] overflow-y-auto bg-card max-sm:max-h-[94dvh]" aria-describedby="create-trip-description" showCloseButton={!pending} closeLabel={t("close")}
       onEscapeKeyDown={event => { if (pending) event.preventDefault() }}
       onPointerDownOutside={event => { if (pending) event.preventDefault() }}>
-      <DialogHeader>
-        <DialogTitle>{t('createTrip')}</DialogTitle>
+      <DialogHeader className="pr-11 text-left">
+        <DialogTitle className="text-2xl font-normal">{t('createTrip')}</DialogTitle>
         <DialogDescription id="create-trip-description">{t('createDescription')}</DialogDescription>
       </DialogHeader>
       <form className="grid gap-4" onSubmit={submit}>
@@ -62,9 +63,9 @@ export function CreateTripDialog() {
           </div>
         </div>
         {error && <p role="alert" className="text-sm text-destructive">{t(error)}</p>}
-        <DialogFooter>
-          <DialogClose asChild><Button variant="outline" type="button" disabled={pending}>{t('cancel')}</Button></DialogClose>
-          <Button type="submit" disabled={pending}>{t(pending ? 'saving' : 'createTrip')}</Button>
+        <DialogFooter className="flex-row justify-end">
+          <DialogClose asChild><Button variant="outline" className="min-h-11" type="button" disabled={pending}>{t('cancel')}</Button></DialogClose>
+          <Button type="submit" className="min-h-11" disabled={pending}>{t(pending ? 'saving' : 'createTrip')}</Button>
         </DialogFooter>
       </form>
     </DialogContent>

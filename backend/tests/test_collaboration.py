@@ -53,7 +53,8 @@ class CollaborationTests(TestCase):
         self.assertEqual(self.client.get(self.path, headers=self.other).status_code, 404)
         self.assertEqual(self.client.get(self.path, headers=self.editor).json()["access"], "editor")
         self.assertEqual(self.client.get(self.path + "/editors", headers=self.owner).json()[0]["status"], "active")
-        self.assertEqual(len(self.client.get("/api/trips", headers=self.editor).json()), 1)
+        listed = self.client.get("/api/trips", headers=self.editor).json()
+        self.assertEqual([(trip["id"], trip["access"]) for trip in listed], [(self.trip_id, "editor")])
         self.assertEqual(self.client.post(self.day, headers=self.editor, json={"title": "Editor activity"}).status_code, 201)
         self.assertEqual(self.client.put(self.path + "/columns", headers=self.editor, json={
             "columns": [{"id": str(uuid4()), "label": "Editor may add", "kind": "text"}],
@@ -159,3 +160,33 @@ class CollaborationTests(TestCase):
             json={"confirm": True, "expectedRevision": snapshot["revision"]},
         ).status_code, 404)
         self.assertEqual(self.client.get(self.path, headers=self.owner).json()["sectionData"]["entries"], [entry])
+
+    def test_only_owner_can_confirm_current_trip_deletion(self):
+        self.grant()
+        self.assertEqual(self.client.get(self.path, headers=self.editor).status_code, 200)
+        other_trip = self.client.post("/api/trips", json=TRIP, headers=self.owner).json()
+        key = self.client.post(self.path + "/share-link", headers=self.owner).json()["key"]
+        viewer = {"X-Trip-View-Key": key}
+        self.assertEqual(self.client.get(self.path, headers=viewer).status_code, 200)
+        self.assertEqual(self.client.post(self.day, json={"title": "Keep this until confirmation"}, headers=self.owner).status_code, 201)
+        current = self.client.get(self.path, headers=self.owner).json()["revision"]
+
+        def remove(headers, body):
+            return self.client.request("DELETE", self.path, headers=headers, json=body).status_code
+
+        body = {"expectedRevision": current, "confirm": True}
+        self.assertEqual(remove(self.editor, body), 404)
+        self.assertEqual(remove(self.other, body), 404)
+        self.assertEqual(remove(viewer, body), 401)
+        self.assertEqual(remove(self.owner, {**body, "confirm": False}), 422)
+        self.assertEqual(remove(self.owner, {**body, "expectedRevision": current - 1}), 409)
+        self.assertEqual(self.client.get(self.path, headers=self.owner).status_code, 200)
+        self.assertEqual(remove(self.owner, body), 204)
+        self.assertEqual(self.client.get(self.path, headers=self.owner).status_code, 404)
+        self.assertEqual(self.client.get(self.path, headers=viewer).status_code, 404)
+        self.assertEqual(remove(self.owner, body), 404)
+        self.assertEqual(self.client.get("/api/trips/" + other_trip["id"], headers=self.owner).status_code, 200)
+        self.assertEqual(self.client.get("/api/trips", headers=self.editor).json(), [])
+        with psycopg.connect(self.dsn) as conn:
+            for table in ("activities", "itinerary_days", "share_links", "trip_editor_grants"):
+                self.assertEqual(conn.execute(f"SELECT count(*) FROM {table} WHERE trip_id = %s", (self.trip_id,)).fetchone()[0], 0)

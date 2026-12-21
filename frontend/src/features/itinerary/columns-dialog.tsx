@@ -85,11 +85,12 @@ export function ColumnsDialog({ editor, close, save }: {
   }
 
   return <Dialog open onOpenChange={open => { if (!open && !pending) close() }}>
-    <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto bg-card" showCloseButton={!pending}
+    <DialogContent mobileSheet overlayClassName="bg-foreground/35 backdrop-blur-[2px]"
+      className="max-h-[94dvh] overflow-y-auto overscroll-contain bg-card sm:max-w-[460px]" showCloseButton={!pending}
       closeLabel={t('close')} onEscapeKeyDown={event => { if (pending) event.preventDefault() }}
       onPointerDownOutside={event => { if (pending) event.preventDefault() }}>
-      <DialogHeader>
-        <DialogTitle>{t('manageColumns')}</DialogTitle>
+      <DialogHeader className="pr-11 text-left">
+        <DialogTitle className="font-serif text-2xl font-normal">{t('manageColumns')}</DialogTitle>
         <DialogDescription>{t('columnsHint')}</DialogDescription>
       </DialogHeader>
       <form className="grid gap-4" onSubmit={submit}>
@@ -134,7 +135,7 @@ export function ColumnsDialog({ editor, close, save }: {
           <p>{t('removeColumnWarning')}</p>
           <ul className="list-disc pl-5">{removed.map(column => <li key={column.id}>{column.label}</li>)}</ul>
         </div>}
-        <DialogFooter>
+        <DialogFooter className="flex-row flex-wrap justify-end [&>button]:min-h-11">
           <DialogClose asChild><Button type="button" variant="outline" disabled={pending}>{t('cancel')}</Button></DialogClose>
           <Button type="submit" variant={confirm ? 'destructive' : 'default'} disabled={pending || stale}>
             {t(pending ? 'saving' : confirm ? 'confirmDelete' : 'saveColumns')}

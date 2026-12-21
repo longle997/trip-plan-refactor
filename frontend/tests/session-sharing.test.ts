@@ -123,3 +123,18 @@ test('protected attachment reads use the matching trip path and never put a view
     ['/api/trips/my%20trip/attachments/an%20image', 'private', 'no-referrer', 'no-store'],
   ])
 })
+
+test('pasted trip links return a canonical local path with one opaque key', async () => {
+  const { pastedTripPath } = await import('../src/features/sharing/share-link.ts')
+  const origin = 'https://trip.example'
+  const path = '/trips/0476891a-4958-48e6-9a5f-50a02d69dd0c?key=valid_key-123'
+  assert.equal(pastedTripPath(' ' + origin + path + ' ', origin), path)
+  assert.equal(pastedTripPath(path, origin), path)
+  for (const invalid of [
+    'javascript:alert(1)', 'https://other.example' + path, '//' + 'trip.example' + path,
+    origin + ':444' + path, 'https://user@trip.example' + path, path + '&key=duplicate',
+    path + '&foo=bar', path + '#settings', path.replace('valid_key-123', ''),
+    path.replace('valid_key-123', 'a%0Ab'), path.replace('/trips/', '/other/'),
+    path.replace('/trips/', '/other/../trips/'), path.replace('0476891a-4958-48e6-9a5f-50a02d69dd0c', 'invalid'),
+  ]) assert.equal(pastedTripPath(invalid, origin), undefined, invalid)
+})

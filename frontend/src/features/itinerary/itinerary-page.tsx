@@ -224,6 +224,10 @@ function Workspace({ trip, viewKey, save, saveDay, deleteDay, deleteActivity, sa
       onDelete={editor.activity ? () => deleteActivity(editor) : undefined} />}
     {canEdit && columnsEditor && <ColumnsDialog editor={columnsEditor} close={closeColumns} save={saveColumns} />}
     {canEdit && preferences && <TripSettingsDialog initial={preferences} close={closePreferences}
+      remove={trip.access === 'owner' ? async () => {
+        await tripApi.deleteTrip(trip.id, preferences.expectedRevision)
+        window.location.replace('/')
+      } : undefined}
       save={async value => { await saveSettings(value); setOrder(undefined) }} />}
     {canEdit && dayEditor && <DaySettingsDialog editor={dayEditor} close={closeDayEditor}
       canDelete={Boolean(dayEditor.day) && trip.days.length > 1}

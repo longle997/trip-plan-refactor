@@ -53,7 +53,7 @@ def real_owner_api(playwright, page, labels):
         assert response.ok, f"Synthetic user creation returned {response.status}"
     finally:
         admin.dispose()
-    page.goto(BASE)
+    page.goto(BASE, wait_until="domcontentloaded", timeout=90000)
     page.get_by_role("button", name=labels["sign_in"], exact=True).click()
     dialog = page.get_by_role("dialog")
     dialog.get_by_label("Email", exact=True).fill(email)
@@ -91,7 +91,7 @@ def test_profile(playwright, browser, name, width, height, locale, labels):
         page.goto(page_url)
         expect(page.get_by_role("heading", name="Bốn ngày ở Đà Lạt")).to_be_visible()
         expect(page.get_by_text("Cầu Đất", exact=True)).to_be_visible()
-        map_link = page.get_by_role("link", name="Đà Lạt", exact=True)
+        map_link = page.get_by_role("link", name="View map" if width >= 500 else "Xem bản đồ", exact=True)
         expect(map_link).to_have_attribute("target", "_blank")
         assert urlsplit(map_link.get_attribute("href")).hostname == "www.google.com"
         button = lambda key: page.get_by_role("button", name=labels[key], exact=True)

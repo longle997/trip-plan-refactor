@@ -2,7 +2,7 @@ from datetime import date
 from uuid import UUID, uuid4
 
 from ..models.finance import ContributionEdit, ExpenseEdit, FundEdit
-from ..models.itinerary import Activity, ActivityDraft, ActivityEdit, DayEdit, ItineraryColumnsEdit, ItineraryImport, ItineraryPreferences, Trip, TripAccess, TripDraft, TripSummary
+from ..models.itinerary import Activity, ActivityDraft, ActivityEdit, DayEdit, ItineraryColumnsEdit, ItineraryImport, ItineraryPreferences, ListedTrip, Trip, TripAccess, TripDraft, TripSummary
 from ..models.itinerary import MemberEdit, SectionsEdit
 from ..models.navigation import Member
 from ..models.workbook import WorkbookImport
@@ -27,13 +27,16 @@ class ItineraryService:
     def __init__(self, repository: ItineraryRepository):
         self.repository = repository
 
-    def list_trips(self, owner_id: UUID) -> list[TripSummary]:
+    def list_trips(self, owner_id: UUID) -> list[ListedTrip]:
         return list(self.repository.list_trips(owner_id))
 
     def create_trip(self, draft: TripDraft, owner_id: UUID) -> Trip:
         summary = TripSummary(id=uuid4(), **draft.model_dump())
         self.repository.create_trip(summary, owner_id)
         return self.get_trip(summary.id)
+
+    def delete_trip(self, trip_id: UUID, owner_id: UUID, expected_revision: int) -> None:
+        self.repository.delete_trip(trip_id, owner_id, expected_revision)
 
     def require_editor(self, trip_id: UUID, actor: UUID) -> EditorRole:
         role = self.repository.editor_role(trip_id, actor)

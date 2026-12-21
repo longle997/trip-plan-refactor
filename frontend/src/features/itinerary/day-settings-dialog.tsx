@@ -44,12 +44,13 @@ export function DaySettingsDialog({ editor, canDelete, close, save, remove }: {
   }
 
   return <Dialog open onOpenChange={open => { if (!open && !pending) close() }}>
-    <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto bg-card" showCloseButton={!pending}
+    <DialogContent mobileSheet overlayClassName="bg-foreground/35 backdrop-blur-[2px]"
+      className="max-h-[94dvh] overflow-y-auto overscroll-contain bg-card sm:max-w-[460px]" showCloseButton={!pending}
       closeLabel={t('close')}
       onEscapeKeyDown={event => { if (pending) event.preventDefault() }}
       onPointerDownOutside={event => { if (pending) event.preventDefault() }}>
-      <DialogHeader>
-        <DialogTitle>{t(editor.day ? 'daySettings' : 'addDay')}</DialogTitle>
+      <DialogHeader className="pr-11 text-left">
+        <DialogTitle className="font-serif text-2xl font-normal">{t(editor.day ? 'daySettings' : 'addDay')}</DialogTitle>
         <DialogDescription>{t('dayDateHint')}</DialogDescription>
       </DialogHeader>
       <form className="grid gap-4" onSubmit={submit}>
@@ -64,7 +65,7 @@ export function DaySettingsDialog({ editor, canDelete, close, save, remove }: {
         </div>
         {error && <p role="alert" className="text-sm text-destructive">{t(error)}</p>}
         {confirming && <p role="status" className="text-sm text-destructive">{t('deleteDayWarning')}</p>}
-        <DialogFooter className="flex-wrap">
+        <DialogFooter className="flex-row flex-wrap justify-end [&>button]:min-h-11">
           {canDelete && <Button type="button" variant={confirming ? 'destructive' : 'outline'}
             disabled={pending || stale}
             onClick={() => confirming ? void perform(remove) : setConfirming(true)}>

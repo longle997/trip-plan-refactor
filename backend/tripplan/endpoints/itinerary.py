@@ -7,7 +7,7 @@ from ..models.itinerary import MemberEdit, SectionsEdit
 from ..models.navigation import Member
 from ..models.collaboration import EditorChange, EditorGrant
 from ..models.itinerary import (
-    AccessibleTrip, Activity, ActivityDraft, ActivityEdit, ConfirmDelete, DayEdit, ItineraryColumnsEdit, ItineraryImport, ItineraryPreferences, Trip, TripAccess, TripDraft, TripSummary,
+    AccessibleTrip, Activity, ActivityDraft, ActivityEdit, ConfirmDelete, DayEdit, ItineraryColumnsEdit, ItineraryImport, ItineraryPreferences, ListedTrip, Trip, TripAccess, TripDraft,
 )
 from ..models.session import ShareLink
 from ..models.workspace import BuiltinColumnKind, CustomSectionEdit, EntryEdit
@@ -42,7 +42,7 @@ def get_health() -> dict[str, str]:
 
 
 @router.get("/trips")
-def list_trips(service: Service, collaboration: Collaborate, user: SignedIn) -> list[TripSummary]:
+def list_trips(service: Service, collaboration: Collaborate, user: SignedIn) -> list[ListedTrip]:
     collaboration.activate(user)
     return service.list_trips(user.id)
 
@@ -50,6 +50,12 @@ def list_trips(service: Service, collaboration: Collaborate, user: SignedIn) -> 
 @router.post("/trips", status_code=201)
 def create_trip(body: TripDraft, service: Service, user: SignedIn) -> AccessibleTrip:
     return describe_access(service.create_trip(body, user.id), "owner")
+
+
+@router.delete("/trips/{trip_id}", status_code=204)
+def delete_trip(trip_id: UUID, body: ConfirmDelete, service: Service, user: SignedIn) -> Response:
+    service.delete_trip(trip_id, user.id, body.expected_revision)
+    return Response(status_code=204)
 
 
 @router.get("/trips/{trip_id}")

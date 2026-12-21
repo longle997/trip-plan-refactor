@@ -108,6 +108,7 @@ export async function exerciseTripActions({page,browser,profile,name,base,id,evi
   await button('Share trip').click()
   const createdLink = wait('POST',/\/share-link$/)
   await button('Create link',dialog).click()
+  await button('Confirm create link',dialog).click()
   const firstKey = (await verify(createdLink,200)).key
   const field = dialog.getByLabel('Read-only link',{exact:true})
   const firstLink = new URL(await field.inputValue())
