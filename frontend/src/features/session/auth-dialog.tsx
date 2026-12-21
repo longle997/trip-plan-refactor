@@ -1,7 +1,7 @@
 import { useRef, useState, type FormEvent } from 'react'
 import { useLanguage } from '@/shared/lib/i18n'
 import { Button } from '@/shared/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/shared/ui/dialog'
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/shared/ui/dialog'
 import { Input } from '@/shared/ui/input'
 import { Label } from '@/shared/ui/label'
 import { supabase } from './supabase'
@@ -63,8 +63,13 @@ export function AuthDialog({ trigger }: { trigger: React.ReactElement }) {
 
   return <Dialog open={open} onOpenChange={onOpenChange}>
     <DialogTrigger asChild>{trigger}</DialogTrigger>
-    <DialogContent className="max-h-[min(92dvh,44rem)] overflow-y-auto">
-      <DialogHeader><DialogTitle>{t(mode)}</DialogTitle><DialogDescription>{t('authDescription')}</DialogDescription></DialogHeader>
+    <DialogContent mobileSheet closeLabel={t('close')}
+      overlayClassName="bg-[#20342b]/40 backdrop-blur-[3px] motion-reduce:animate-none"
+      className="max-h-[min(92dvh,44rem)] gap-3 overflow-y-auto overscroll-contain rounded-2xl bg-card sm:max-w-[29rem]">
+      <DialogHeader className="min-h-11 justify-center pr-14 text-left">
+        <DialogTitle className="text-xl">{t(mode)}</DialogTitle>
+        <DialogDescription className="sr-only">{t('authDescription')}</DialogDescription>
+      </DialogHeader>
       <form className="grid gap-4" onSubmit={submit} aria-busy={busy}>
         {mode === 'authSignUp' && <div className="grid gap-2">
           <Label htmlFor="account-name">{t('authName')}</Label><Input id="account-name" name="name" autoComplete="name" maxLength={120} required />
@@ -78,14 +83,19 @@ export function AuthDialog({ trigger }: { trigger: React.ReactElement }) {
           <Input key={mode} id="account-password" name="password" type="password" required
             minLength={mode === 'authSignUp' ? 8 : undefined} autoComplete={mode === 'authSignUp' ? 'new-password' : 'current-password'} />
         </div>}
-        {feedback && <p role={feedback === 'authEmailSent' ? 'status' : 'alert'} className={feedback === 'authEmailSent' ? 'text-sm text-muted-foreground' : 'text-sm text-destructive'}>{t(feedback)}</p>}
-        <Button type="submit" disabled={busy} className="min-h-11">{t(passwordRequired ? mode : 'authSendEmail')}</Button>
+        <div className="flex flex-wrap gap-x-4 border-t border-border pt-1 text-sm">
+          {(['signIn', 'authSignUp', 'authForgot', 'authResend'] as const).filter(item => item !== mode).map(item =>
+            <button key={item} type="button" disabled={busy}
+              onClick={() => { setMode(item); setFeedback(undefined) }}
+              className="min-h-11 rounded-sm text-left font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-50">{t(item)}</button>)}
+        </div>
+        {feedback && <p role={feedback === 'authEmailSent' ? 'status' : 'alert'}
+          className={feedback === 'authEmailSent' ? 'text-sm text-muted-foreground' : 'rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive'}>{t(feedback)}</p>}
+        <div className="flex flex-wrap justify-end gap-2">
+          <DialogClose asChild><Button type="button" variant="outline" className="min-h-11">{t('cancel')}</Button></DialogClose>
+          <Button type="submit" disabled={busy} className="min-h-11">{t(passwordRequired ? mode : 'authSendEmail')}</Button>
+        </div>
       </form>
-      <div className="flex flex-wrap gap-x-3 text-sm">
-        {(['signIn', 'authSignUp', 'authForgot', 'authResend'] as const).filter(item => item !== mode).map(item =>
-          <button key={item} type="button" disabled={busy}
-            onClick={() => { setMode(item); setFeedback(undefined) }} className="min-h-11 underline underline-offset-4">{t(item)}</button>)}
-      </div>
     </DialogContent>
   </Dialog>
 }

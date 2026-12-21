@@ -108,6 +108,10 @@ class TripSummary(BaseModel):
     end_date: date = Field(serialization_alias="endDate")
 
 
+class ListedTrip(TripSummary):
+    access: Literal["owner", "editor"]
+
+
 class Day(BaseModel):
     id: UUID
     date: date | None

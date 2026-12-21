@@ -46,7 +46,7 @@ class ItineraryApiTests(TestCase):
         self.assertEqual(len({day["id"] for day in trip["days"]}), 4)
         self.assertEqual(self.client.get(f'/api/trips/{trip["id"]}').json(), trip)
         self.assertEqual(self.client.get("/api/trips").json(), [{
-            key: trip[key] for key in ("id", "title", "startDate", "endDate")
+            key: trip[key] for key in ("id", "title", "startDate", "endDate", "access")
         }])
 
     def test_range_end_inclusive_and_input_validation(self):

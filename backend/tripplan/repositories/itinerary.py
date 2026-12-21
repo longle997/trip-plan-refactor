@@ -8,7 +8,7 @@ from psycopg import Connection
 from psycopg.rows import DictRow
 from psycopg.types.json import Jsonb
 
-from ..models.itinerary import Activity, Day, ImportMode, ItineraryColumn, ItineraryColumnsEdit, ItineraryMode, ItineraryPreferences, TripAccess, TripSummary
+from ..models.itinerary import Activity, Day, ImportMode, ItineraryColumn, ListedTrip, ItineraryColumnsEdit, ItineraryMode, ItineraryPreferences, TripAccess, TripSummary
 from ..models.finance import ContributionEdit, ExpenseEdit, FundEdit
 from ..models.navigation import Member, Section
 from ..models.attachments import AttachmentError, PreparedAttachment, WorkbookAttachmentInput
@@ -66,8 +66,9 @@ class ItineraryRepository(Protocol):
     def save_member(self, trip_id: UUID, actor: UUID, revision: int, member: Member, *, edit: bool) -> bool: ...
     def delete_member(self, trip_id: UUID, actor: UUID, revision: int, member_id: UUID) -> bool: ...
     def update_sections(self, trip_id: UUID, actor: UUID, revision: int, sections: list[Section]) -> None: ...
-    def list_trips(self, owner_id: UUID) -> Sequence[TripSummary]: ...
+    def list_trips(self, owner_id: UUID) -> Sequence[ListedTrip]: ...
     def create_trip(self, trip: TripSummary, owner_id: UUID) -> None: ...
+    def delete_trip(self, trip_id: UUID, owner_id: UUID, expected_revision: int) -> None: ...
     def editor_role(self, trip_id: UUID, actor: UUID) -> EditorRole | None: ...
     def accessible(self, trip_id: UUID, actor: UUID | None, digest: str | None) -> tuple[TripAccess, Snapshot]: ...
     def get_trip(self, trip_id: UUID) -> TripSummary | None: ...
@@ -90,16 +91,25 @@ class PostgresItineraryRepository:
     def __init__(self, db: PostgresDatabase):
         self.db = db
 
-    def list_trips(self, owner_id: UUID) -> list[TripSummary]:
+    def list_trips(self, owner_id: UUID) -> list[ListedTrip]:
         with self.db.connect() as conn:
             rows = conn.execute(
-                """SELECT t.id, t.title, t.start_date, t.end_date FROM trips t
+                """SELECT t.id, t.title, t.start_date, t.end_date,
+                            CASE WHEN t.owner_id = %(user)s THEN 'owner' ELSE 'editor' END AS access
+                     FROM trips t
                      WHERE t.owner_id = %(user)s OR (t.owner_id IS NOT NULL AND EXISTS
                        (SELECT 1 FROM trip_editor_grants g WHERE g.trip_id = t.id AND g.user_id = %(user)s))
                      ORDER BY t.start_date DESC, t.title, t.id""",
                 {"user": owner_id},
             ).fetchall()
-        return [TripSummary.model_validate(row) for row in rows]
+        return [ListedTrip.model_validate(row) for row in rows]
+
+    def delete_trip(self, trip_id: UUID, owner_id: UUID, expected_revision: int) -> None:
+        with self.db.connect() as conn:
+            revision, _ = lock_for(conn, trip_id, owner_id, owner_only=True)
+            if revision != expected_revision:
+                raise RevisionConflict("The trip changed. Reload before deleting it.")
+            conn.execute("DELETE FROM trips WHERE id = %s", (trip_id,))
 
     def create_trip(self, trip: TripSummary, owner_id: UUID) -> None:
         with self.db.connect() as conn:

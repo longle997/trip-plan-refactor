@@ -4,6 +4,7 @@ import { useLanguage } from '@/shared/lib/i18n'
 import { Button } from '@/shared/ui/button'
 import { groupActivities, sortActivities, type Period } from './activity-form'
 import { itineraryMapLink } from './itinerary-map'
+import { ActivityNotes, ActivityPlace } from './activity-details'
 
 export type EditActivity = (activity: Activity, trigger: HTMLButtonElement) => void
 export type EditColumn = (columnId: string, trigger: HTMLButtonElement) => void
@@ -56,8 +57,8 @@ export function CustomActivityGrid({ columns, activities, order, edit, editColum
             aria-label={t('editActivity')} title={activity.title} onClick={event => edit(activity, event.currentTarget)}>
             <Pencil aria-hidden="true" />
           </Button></td>}
-          <td className="max-w-40 wrap-break-word px-3 py-2"><Place value={activity.location} /></td>
-          <td className="max-w-44 wrap-break-word whitespace-pre-wrap px-3 py-2">{activity.notes}</td>
+          <td className="max-w-40 wrap-break-word px-3 py-2"><ActivityPlace value={activity.location} /></td>
+          <td className="max-w-44 wrap-break-word whitespace-pre-wrap px-3 py-2"><ActivityNotes value={activity.notes} /></td>
           {columns.map(column => {
             const value = activity.customValues?.[column.id] ?? ''
             return <td key={column.id} className="max-w-52 wrap-break-word px-3 py-2">

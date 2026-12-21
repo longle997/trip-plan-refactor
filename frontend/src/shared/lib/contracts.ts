@@ -5,6 +5,10 @@ export interface TripSummary {
   endDate: string
 }
 
+export interface ListedTrip extends TripSummary {
+  access: 'owner' | 'editor'
+}
+
 export interface TripDraft {
   title: string
   startDate: string

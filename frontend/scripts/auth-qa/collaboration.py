@@ -101,6 +101,7 @@ def run(browser, profile):
         expect(p.get_by_text("Đang hoạt động" if vi else "Active", exact=True)).to_be_visible()
         p.screenshot(path=str(evidence / f"{form}-owner.png"), animations="disabled")
         p.get_by_role("button", name="Tạo liên kết" if vi else "Create link", exact=True).click()
+        p.get_by_role("button", name="Xác nhận tạo liên kết" if vi else "Confirm create link", exact=True).click()
         link_field = p.get_by_label("Liên kết chỉ xem" if vi else "Read-only link", exact=True)
         expect(link_field).to_be_visible()
         first_link = link_field.input_value()

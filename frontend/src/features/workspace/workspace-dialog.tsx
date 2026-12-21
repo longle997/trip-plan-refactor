@@ -15,10 +15,11 @@ export function WorkspaceDialog({ title, description, submitLabel = 'saveSetting
   const rejected = error === 'staleWorkspace' || error === 'workspacePermission'
 
   return <Dialog open onOpenChange={open => { if (!open && !pending) close() }}>
-    <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto bg-card" closeLabel={t('close')} showCloseButton={!pending}
+    <DialogContent mobileSheet overlayClassName="bg-foreground/35 backdrop-blur-[2px]"
+      className="max-h-[94dvh] overflow-y-auto overscroll-contain bg-card sm:max-w-[460px]" closeLabel={t('close')} showCloseButton={!pending}
       onEscapeKeyDown={event => { if (pending) event.preventDefault() }}
       onPointerDownOutside={event => { if (pending) event.preventDefault() }}>
-      <DialogHeader><DialogTitle>{t(title)}</DialogTitle><DialogDescription>{t(description)}</DialogDescription></DialogHeader>
+      <DialogHeader className="pr-11 text-left"><DialogTitle className="font-serif text-2xl font-normal">{t(title)}</DialogTitle><DialogDescription>{t(description)}</DialogDescription></DialogHeader>
       <form className="grid gap-4" onSubmit={async event => {
         event.preventDefault()
         if (pending || disabled || rejected) return
@@ -34,7 +35,7 @@ export function WorkspaceDialog({ title, description, submitLabel = 'saveSetting
       }}>
         {children && <fieldset disabled={pending} className="grid gap-3">{children}</fieldset>}
         {error && <p role="alert" className="text-sm text-destructive">{t(error)}</p>}
-        <DialogFooter>
+        <DialogFooter className="flex-row flex-wrap justify-end [&>button]:min-h-11">
           <DialogClose asChild><Button type="button" variant="outline" disabled={pending}>{t('cancel')}</Button></DialogClose>
           <Button type="submit" variant={destructive ? 'destructive' : 'default'} disabled={pending || disabled || rejected}>
             {t(pending ? 'saving' : submitLabel)}

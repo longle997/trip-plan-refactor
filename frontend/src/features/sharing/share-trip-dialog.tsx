@@ -13,12 +13,14 @@ import { readOnlyLink } from './share-link'
 export function ShareTripDialog({ tripId }: { tripId: string }) {
   const { t } = useLanguage()
   const [showEditors, setShowEditors] = useState(false)
-  const [confirmRotate, setConfirmRotate] = useState(false)
+  const [confirmChange, setConfirmChange] = useState(false)
   const [link, setLink] = useState('')
   const [pending, setPending] = useState(false)
   const [notice, setNotice] = useState<MessageKey>()
   const [error, setError] = useState<MessageKey>()
   const input = useRef<HTMLInputElement>(null)
+  const createTrigger = useRef<HTMLButtonElement>(null)
+  const cancelConfirmation = useRef<HTMLButtonElement>(null)
   const busy = useRef(false)
   const attempt = useRef(0)
 
@@ -27,7 +29,7 @@ export function ShareTripDialog({ tripId }: { tripId: string }) {
     busy.current = true
     attempt.current += 1
     // The server might rotate the key before a response reaches us.
-    setConfirmRotate(false)
+    setConfirmChange(false)
     setLink('')
     setPending(true)
     setNotice(undefined)
@@ -58,7 +60,7 @@ export function ShareTripDialog({ tripId }: { tripId: string }) {
     }
   }
 
-  return <Dialog onOpenChange={() => { setNotice(undefined); setConfirmRotate(false); setShowEditors(false) }}>
+  return <Dialog onOpenChange={() => { setNotice(undefined); setConfirmChange(false); setShowEditors(false) }}>
     <DialogTrigger asChild>
       <Button size="sm" aria-label={t('shareTrip')} className="min-h-10 px-2.5 sm:px-3">
         <ArrowUpRight aria-hidden="true" className="hidden lg:block" />
@@ -66,9 +68,10 @@ export function ShareTripDialog({ tripId }: { tripId: string }) {
         <span aria-hidden="true" className="hidden lg:inline">{t('shareTrip')}</span>
       </Button>
     </DialogTrigger>
-    <DialogContent closeLabel={t('close')} className="max-h-[90dvh] overflow-y-auto bg-card">
-      <DialogHeader>
-        <DialogTitle>{t('shareTrip')}</DialogTitle>
+    <DialogContent mobileSheet closeLabel={t('close')} overlayClassName="bg-foreground/35 backdrop-blur-[2px]"
+      className="max-h-[94dvh] overflow-y-auto bg-card sm:max-w-[460px]">
+      <DialogHeader className="pr-11 text-left">
+        <DialogTitle className="font-serif text-2xl font-normal">{t('shareReadOnlyLink')}</DialogTitle>
         <DialogDescription>{t('shareDescription')}</DialogDescription>
       </DialogHeader>
       {link && <div className="grid min-w-0 gap-2">
@@ -78,16 +81,31 @@ export function ShareTripDialog({ tripId }: { tripId: string }) {
       <p className="text-sm text-muted-foreground">{t('rotateNote')}</p>
       {notice && <p role="status" className="text-sm">{t(notice)}</p>}
       {error && <p role="alert" className="text-sm text-destructive">{t(error)}</p>}
-      <DialogFooter>
-        {confirmRotate && <Button type="button" variant="outline" onClick={() => setConfirmRotate(false)}>{t('shareCancelRotate')}</Button>}
-
-        {link && <Button type="button" variant="outline" disabled={pending} onClick={() => void copyLink()}>{t('copyLink')}</Button>}
-        <Button type="button" disabled={pending} onClick={() => link && !confirmRotate ? setConfirmRotate(true) : void createLink()}>
-          {t(pending ? 'creatingLink' : confirmRotate ? 'shareConfirmRotate' : link ? 'rotateShareLink' : 'createShareLink')}
+      <div className="flex flex-wrap gap-2">
+        {link && <Button type="button" variant="outline" className="min-h-11" disabled={pending}
+          onClick={() => void copyLink()}>{t('copyLink')}</Button>}
+        <Button ref={createTrigger} type="button" variant="outline" className="min-h-11" disabled={pending}
+          aria-expanded={confirmChange} onClick={() => {
+            setConfirmChange(true)
+            requestAnimationFrame(() => cancelConfirmation.current?.focus())
+          }}>
+          {t(pending ? 'creatingLink' : link ? 'rotateShareLink' : 'createShareLink')}
         </Button>
-      </DialogFooter>
-      <Button type="button" variant="outline" aria-expanded={showEditors}
-        onClick={() => setShowEditors(value => !value)}>{t('editorsManage')}</Button>
+        <Button type="button" variant="outline" className="min-h-11" aria-expanded={showEditors}
+          onClick={() => setShowEditors(value => !value)}>{t('editorsManage')}</Button>
+      </div>
+      {confirmChange && <div className="grid gap-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
+        <p>{t('shareConfirmWarning')}</p>
+        <DialogFooter className="flex-row flex-wrap justify-end">
+          <Button ref={cancelConfirmation} type="button" variant="outline" className="min-h-11" onClick={() => {
+            setConfirmChange(false)
+            createTrigger.current?.focus()
+          }}>{t('cancel')}</Button>
+          <Button type="button" className="min-h-11" onClick={() => void createLink()}>
+            {t(link ? 'shareConfirmRotate' : 'shareConfirmCreate')}
+          </Button>
+        </DialogFooter>
+      </div>}
       {showEditors && <EditorAccess tripId={tripId} />}
     </DialogContent>
   </Dialog>
