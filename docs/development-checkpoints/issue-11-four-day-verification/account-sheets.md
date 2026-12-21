@@ -1,0 +1,12 @@
+# Account dialog visual parity
+
+Scope: account modes for sign-in, sign-up, reset request and verification resend, including rejected sign-in (references M17–M21, neighboring desktop D17–D21). The approved original design calls for a mobile bottom sheet, a lightly blurred backdrop, a clear close target, a mode action area and a right-aligned Cancel/Submit pair. Use the existing Radix dialog and shared UI components; opt into the responsive presentation for account dialogs only in this slice. Keep the current localized mode titles and provider messages, full flow logic, focus restoration, keyboard navigation and privacy boundaries. No change to auth callback pages, other modal consumers or underlying landing layout.
+
+Verify the previously centered mobile dialog fails the new rendered regression, then verify 390×844 Vietnamese and 320×640 English mobile sizes plus centered 1280×720 desktop. Verify each mode, rejected sign-in feedback, no horizontal overflow, 44px close control, focus and Escape, plus real local auth/recovery verification where available. Use only disposable local services and synthetic identities. Keep issue #11 open; this does not establish whole-site parity or authorize deployment.
+
+## Comparison
+
+- M17–M21: re-captured at 390×844 with the actual rewrite and reviewed against the original. Sign-in, sign-up, reset request, resend and rejection now dock to the full-width bottom edge with the softened backdrop and grouped actions. Provider copy, mode titles and the actual focus indicator remain intentionally distinct. The background landing page, original icon treatments and exact typography are not included in this slice.
+- The same form remains centered at 1280×720. English resend wraps its longer title at 320×640 without overlapping the close target or widening the page. Mobile emulation is not a physical-phone keyboard test.
+- Baseline test reproduced the centered modal at 390×844: x=16, y=208, width=358, height=428. The same layout assertions after the change passed all three viewports, including mode switches, initial focus, restored focus after Escape, rejection feedback and the 44px close control.
+- Next: start from the current tested branch or verified main if it has landed. Compare the signed-in dashboard / direct share-link entry first, then reuse the dialog pattern only in workspace flows where the original calls for a sheet. Keep the two missing confirmation workflows and full end-to-end visual sweep open.
