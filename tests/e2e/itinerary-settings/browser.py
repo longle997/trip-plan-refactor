@@ -146,12 +146,18 @@ def test_profile(playwright, browser, name, width, height, locale, labels):
                 added_row.get_by_role("button", name="Thao tác: Chợ đêm · added without date", exact=True).click()
             added_row.get_by_role("button", name=labels["edit"], exact=True).click()
 
+        def delete_added():
+            if width < 768:
+                added_row.get_by_role("button", name="Thao tác: Chợ đêm · added without date", exact=True).click()
+            added_row.get_by_role("button", name=labels["delete_activity"], exact=True).click()
+
         edit_added()
-        button("delete_activity").click()
+        expect(button("delete_activity")).to_have_count(0)
+        button("cancel").click()
+        delete_added()
         button("cancel").click()
         expect(page.get_by_text("Chợ đêm · added without date", exact=True)).to_be_visible()
-        edit_added()
-        button("delete_activity").click()
+        delete_added()
         button("delete").click()
         expect(page.get_by_text("Chợ đêm · added without date", exact=True)).to_have_count(0)
 

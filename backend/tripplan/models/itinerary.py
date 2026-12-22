@@ -121,6 +121,7 @@ class ConfirmDelete(RevisionCheck):
 
 class ActivityEdit(ActivityDraft):
     expected_revision: Revision = Field(alias="expectedRevision")
+    day_id: UUID | None = Field(default=None, alias="dayId")
 
 
 class Activity(ActivityDraft):

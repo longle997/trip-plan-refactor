@@ -129,6 +129,30 @@ class DaySettingsTests(TestCase):
         })
         self.assertEqual(anonymous.status_code, 401)
 
+    def test_editing_an_activity_can_move_it_to_another_day(self):
+        first, second = self.trip()["days"][:2]
+        source = self.path + f'/days/{first["id"]}/activities'
+        moved = self.client.post(source, json={"title": "Move me", "time": "09:00"}).raise_for_status().json()
+        self.client.post(self.path + f'/days/{second["id"]}/activities',
+                         json={"title": "Already there", "time": "09:00"}).raise_for_status()
+        before = self.trip()
+
+        def move(day_id, revision):
+            return self.client.put(source + "/" + moved["id"], json={
+                "title": "Moved", "time": "09:00", "dayId": day_id, "expectedRevision": revision,
+            })
+
+        other = self.client.post("/api/trips", json={"title": "Other"}).raise_for_status().json()
+        self.assertEqual(move(other["days"][0]["id"], before["revision"]).status_code, 404)
+        self.assertEqual(move(second["id"], before["revision"] - 1).status_code, 409)
+        self.assertEqual(self.trip(), before)
+        move(second["id"], before["revision"]).raise_for_status()
+        after = self.trip()
+        self.assertEqual(after["revision"], before["revision"] + 1)
+        self.assertEqual(after["days"][0]["activities"], [])
+        self.assertEqual([(a["id"] == moved["id"], a["title"]) for a in after["days"][1]["activities"]],
+                         [(False, "Already there"), (True, "Moved")])
+
     def test_confirmed_activity_delete_from_undated_day(self):
         response = self.client.post(self.path + "/days", json={"date": None, "expectedRevision": 0})
         day = response.raise_for_status().json()["days"][-1]

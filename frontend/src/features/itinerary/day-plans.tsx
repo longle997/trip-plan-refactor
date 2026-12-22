@@ -94,7 +94,7 @@ export function DayPlan({ day, number, order, edit, remove, columns, editColumn 
     {!day.activities.length
       ? <p className="rounded-lg border border-dashed border-border px-4 py-6 text-sm text-muted-foreground md:rounded-none md:border-0">{t('noActivities')}</p>
       : columns.length ? <CustomActivityGrid columns={columns} activities={day.activities} order={order}
-        edit={edit} editColumn={editColumn} />
+        edit={edit} remove={remove} editColumn={editColumn} />
       : <>
         <div className={cn('hidden border-b border-border bg-muted text-xs font-semibold md:grid', grid)}>
           <span className={cn(cell, 'flex items-center gap-1')}><Clock3 className="size-3.5" aria-hidden="true" />{t('activityFormStart')}</span>

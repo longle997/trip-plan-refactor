@@ -165,10 +165,10 @@ class ItineraryService:
     def edit_activity(
         self, trip_id: UUID, day: date | UUID, activity_id: UUID, draft: ActivityEdit, actor: UUID
     ) -> Activity:
-        activity = Activity(id=activity_id, **draft.model_dump(exclude={"expected_revision"}))
+        activity = Activity(id=activity_id, **draft.model_dump(exclude={"expected_revision", "day_id"}))
         updated = self.repository.update_activity(
             trip_id, day, activity, draft.expected_revision, actor, set_day_part="day_part" in draft.model_fields_set,
-            set_custom_values="custom_values" in draft.model_fields_set,
+            set_custom_values="custom_values" in draft.model_fields_set, move_to=draft.day_id,
         )
         if updated is None:
             raise NotFound("Activity not found.")

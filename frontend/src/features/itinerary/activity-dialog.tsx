@@ -2,7 +2,7 @@ import { useRef, useState, type FormEvent } from 'react'
 import { Plus } from 'lucide-react'
 import { cn } from '@/shared/lib/utils'
 import { ApiError } from '@/shared/lib/api'
-import type { Activity, ActivityDraft, ItineraryColumn } from '@/shared/lib/contracts'
+import type { Activity, ActivityDraft, ItineraryColumn, TripDay } from '@/shared/lib/contracts'
 import { useLanguage } from '@/shared/lib/i18n'
 import type { MessageKey } from '@/shared/lib/messages'
 import { Button } from '@/shared/ui/button'
@@ -15,19 +15,18 @@ import { formatNavigationDate } from './navigation-date'
 
 export interface ActivityEditor {
   dayId: string
-  date: string | null
   activity?: Activity
   deleteOnly?: boolean
   prefillTitle?: string
   revision?: number
 }
 
-export function ActivityDialog({ editor, dayNumber, close, onSave, onDelete, columns }: {
+export function ActivityDialog({ editor, days, close, onSave, onDelete, columns }: {
   editor: ActivityEditor
-  dayNumber: number
+  days: TripDay[]
   columns: ItineraryColumn[]
   close: () => void
-  onSave: (draft: ActivityDraft) => Promise<void>
+  onSave: (draft: ActivityDraft, dayId: string) => Promise<void>
   onDelete?: () => Promise<void>
 }) {
   const { t, locale } = useLanguage()
@@ -36,13 +35,11 @@ export function ActivityDialog({ editor, dayNumber, close, onSave, onDelete, col
   const values = editor.activity
   const deleteOnly = Boolean(editor.deleteOnly && onDelete)
   const cancel = useRef<HTMLButtonElement>(null)
-  const [confirming, setConfirming] = useState(deleteOnly)
   const stale = error === 'staleActivity'
   const field = 'min-h-[41px] rounded-lg border-border-subtle bg-card shadow-none sm:min-h-10'
   const label = 'gap-0.5 text-xs font-semibold text-muted-foreground'
-  const scheduledDay = editor.date
-    ? `${t('day')} ${dayNumber} · ${formatNavigationDate(editor.date, locale)}`
-    : t('noDate')
+  const dayLabel = (day: TripDay, index: number) =>
+    `${t('day')} ${index + 1}` + (day.date ? ` · ${formatNavigationDate(day.date, locale)}` : '')
 
   async function remove() {
     if (!onDelete || pending || stale) return
@@ -59,7 +56,8 @@ export function ActivityDialog({ editor, dayNumber, close, onSave, onDelete, col
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (pending || stale || confirming) return
+    if (pending || stale) return
+    if (deleteOnly) return void remove()
     const fields = new FormData(event.currentTarget)
     const part = fields.get('dayPart')
     const customValues = Object.fromEntries(columns.map(column =>
@@ -76,7 +74,7 @@ export function ActivityDialog({ editor, dayNumber, close, onSave, onDelete, col
     setError(undefined)
     setPending(true)
     try {
-      await onSave(result.data)
+      await onSave(result.data, String(fields.get('dayId')))
       close()
     } catch (error: unknown) {
       setError(error instanceof ApiError && error.status === 409 ? 'staleActivity'
@@ -102,22 +100,25 @@ export function ActivityDialog({ editor, dayNumber, close, onSave, onDelete, col
         <DialogTitle className={cn('text-2xl leading-tight font-normal', values && 'font-serif')}>
           {t(deleteOnly ? 'deleteActivity' : values ? 'editActivity' : 'addActivity')}
         </DialogTitle>
-        <DialogDescription className="sr-only">{t('dateToSchedule')}: {scheduledDay}</DialogDescription>
+        <DialogDescription className="sr-only">{t(deleteOnly ? 'deleteActivityWarning' : 'activityDayHint')}</DialogDescription>
       </DialogHeader>
       <form className="grid gap-3.5" onSubmit={submit}>
         {deleteOnly ? <p className="font-medium wrap-anywhere">{values?.title}</p> : <>
           <div className="grid gap-1.5">
             <Label htmlFor="activity-date" className={label}>{t('day')}<span aria-hidden="true" className="text-destructive">*</span></Label>
-            <Input id="activity-date" className={field} readOnly tabIndex={-1} value={scheduledDay} />
+            <select id="activity-date" name="dayId" defaultValue={editor.dayId} disabled={pending}
+              className={cn('w-full border px-3 text-base focus-visible:ring-2 focus-visible:ring-ring sm:text-sm', field)}>
+              {days.map((day, index) => <option key={day.id} value={day.id}>{dayLabel(day, index)}</option>)}
+            </select>
           </div>
           <div className="grid gap-1.5">
             <Label htmlFor="activity-day-part" className={label}>{t('activityFormPart')}</Label>
             <select id="activity-day-part" name="dayPart" defaultValue={values?.dayPart ?? ''} disabled={pending}
               className={cn('w-full border px-3 text-base focus-visible:ring-2 focus-visible:ring-ring sm:text-sm', field)}>
               <option value="">{t('automaticDayPart')}</option>
-              <option value="morning">{t('morning')}</option>
-              <option value="afternoon">{t('afternoon')}</option>
-              <option value="evening">{t('evening')}</option>
+              <option value="morning">{t('morningOption')}</option>
+              <option value="afternoon">{t('afternoonOption')}</option>
+              <option value="evening">{t('eveningOption')}</option>
             </select>
           </div>
           <div className="grid min-w-0 gap-1.5">
@@ -134,7 +135,7 @@ export function ActivityDialog({ editor, dayNumber, close, onSave, onDelete, col
           </div>
           <div className="grid gap-1.5">
             <Label htmlFor="activity-notes" className={label}>{t('notes')} <span aria-hidden="true" className="font-normal">· {t('optionalField')}</span></Label>
-            <Textarea id="activity-notes" className={cn(field, 'min-h-20')} name="notes" maxLength={2000} defaultValue={values?.notes} disabled={pending} />
+            <Textarea id="activity-notes" className={cn(field, 'min-h-20 sm:min-h-[71px]')} name="notes" maxLength={2000} defaultValue={values?.notes} disabled={pending} />
           </div>
           {columns.map(column => {
             const id = 'column-' + column.id
@@ -153,12 +154,12 @@ export function ActivityDialog({ editor, dayNumber, close, onSave, onDelete, col
           })}
         </>}
         {error && <p role="alert" className="text-sm text-destructive">{t(error)}</p>}
-        {confirming && <p role="status" className="text-sm text-destructive">{t('deleteActivityWarning')}</p>}
+        {deleteOnly && <p role="status" className="text-sm text-destructive">{t('deleteActivityWarning')}</p>}
         <DialogFooter className="mt-3 flex-row flex-wrap justify-end [&>button]:min-h-11 sm:[&>button]:min-h-9">
-          {onDelete && <Button type="button" variant={confirming ? 'destructive' : 'outline'} disabled={pending || stale}
-            onClick={() => confirming ? void remove() : setConfirming(true)}>{t(confirming ? 'confirmDelete' : 'deleteActivity')}</Button>}
+          {deleteOnly && <Button type="button" variant="destructive" disabled={pending || stale}
+            onClick={() => void remove()}>{t('confirmDelete')}</Button>}
           <DialogClose asChild><Button ref={cancel} type="button" variant="outline" className="border-border-subtle bg-card" disabled={pending}>{t('cancel')}</Button></DialogClose>
-          {!deleteOnly && <Button type="submit" disabled={pending || stale || confirming}>{!values && <Plus aria-hidden="true" />}{t(pending ? 'saving' : values ? 'saveActivity' : 'addActivity')}</Button>}
+          {!deleteOnly && <Button type="submit" disabled={pending || stale}>{!values && <Plus aria-hidden="true" />}{t(pending ? 'saving' : values ? 'saveActivity' : 'addActivity')}</Button>}
         </DialogFooter>
       </form>
     </DialogContent>

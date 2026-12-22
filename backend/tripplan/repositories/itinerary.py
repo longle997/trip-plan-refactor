@@ -80,7 +80,7 @@ class ItineraryRepository(Protocol):
     def get_trip(self, trip_id: UUID) -> TripSummary | None: ...
     def read_itinerary(self, trip_id: UUID) -> Snapshot | None: ...
     def add_activity(self, trip_id: UUID, day: DayKey, activity: Activity, actor: UUID) -> None: ...
-    def update_activity(self, trip_id: UUID, day: DayKey, activity: Activity, expected_revision: int, actor: UUID, *, set_day_part: bool, set_custom_values: bool) -> Activity | None: ...
+    def update_activity(self, trip_id: UUID, day: DayKey, activity: Activity, expected_revision: int, actor: UUID, *, set_day_part: bool, set_custom_values: bool, move_to: UUID | None = None) -> Activity | None: ...
     def update_preferences(self, trip_id: UUID, actor: UUID, draft: ItineraryPreferences) -> None: ...
     def update_columns(self, trip_id: UUID, actor: UUID, draft: ItineraryColumnsEdit) -> None: ...
     def add_day(self, trip_id: UUID, actor: UUID, revision: int, value: date | None) -> None: ...
@@ -450,7 +450,7 @@ class PostgresItineraryRepository:
 
     def update_activity(
         self, trip_id: UUID, day: DayKey, activity: Activity, expected_revision: int, actor: UUID,
-        *, set_day_part: bool, set_custom_values: bool,
+        *, set_day_part: bool, set_custom_values: bool, move_to: UUID | None = None,
     ) -> Activity | None:
         with self.db.connect() as conn:
             current, _ = lock_for(conn, trip_id, actor)
@@ -462,13 +462,16 @@ class PostgresItineraryRepository:
             if current != expected_revision:
                 raise RevisionConflict("The itinerary changed. Reload it before editing again.")
             values = check_values(load_columns(conn, trip_id), activity.custom_values) if activity.custom_values else {}
+            target = identity[2] if move_to is None else self._resolve_day(conn, trip_id, move_to)
+            # A moved activity joins the end of its new day.
+            position = ", position = DEFAULT" if target != identity[2] else ""
             updated = conn.execute(
-                "UPDATE activities SET title = %s, time = %s, location = %s, notes = %s, "
+                "UPDATE activities SET title = %s, time = %s, location = %s, notes = %s, day_id = %s, "
                 "day_part = CASE WHEN %s THEN %s ELSE day_part END, "
-                "custom_values = CASE WHEN %s THEN %s ELSE custom_values END "
+                f"custom_values = CASE WHEN %s THEN %s ELSE custom_values END{position} "
                 "WHERE id = %s AND trip_id = %s AND day_id = %s "
                 "RETURNING id, title, time, location, notes, day_part, custom_values",
-                (activity.title, activity.time, activity.location, activity.notes, set_day_part, activity.day_part,
+                (activity.title, activity.time, activity.location, activity.notes, target, set_day_part, activity.day_part,
                  set_custom_values, Jsonb({str(key): value for key, value in values.items()}), *identity),
             ).fetchone()
             if updated is None:

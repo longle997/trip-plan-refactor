@@ -1,4 +1,4 @@
-import { Pencil, Settings2 } from 'lucide-react'
+import { Pencil, Settings2, Trash2 } from 'lucide-react'
 import type { Activity, ItineraryColumn, ItineraryMode } from '@/shared/lib/contracts'
 import { useLanguage } from '@/shared/lib/i18n'
 import { Button } from '@/shared/ui/button'
@@ -16,11 +16,12 @@ function Place({ value }: { value: string }) {
   </a> : <>{value}</>
 }
 
-export function CustomActivityGrid({ columns, activities, order, edit, editColumn }: {
+export function CustomActivityGrid({ columns, activities, order, edit, remove, editColumn }: {
   columns: ItineraryColumn[]
   activities: Activity[]
   order: ItineraryMode
   edit?: EditActivity
+  remove?: EditActivity
   editColumn?: EditColumn
 }) {
   const { t } = useLanguage()
@@ -33,7 +34,7 @@ export function CustomActivityGrid({ columns, activities, order, edit, editColum
         <tr>
           <th scope="col" className="w-28 px-3 py-2">{t('time')}</th>
           <th scope="col" className="w-44 px-3 py-2">{t('activityTitle')}</th>
-          {edit && <th scope="col" className="w-16 px-3 py-2">{t('actions')}</th>}
+          {edit && <th scope="col" className="w-28 px-3 py-2">{t('actions')}</th>}
           <th scope="col" className="w-40 px-3 py-2">{t('location')}</th>
           <th scope="col" className="w-44 px-3 py-2">{t('notes')}</th>
           {columns.map(column => <th scope="col" key={column.id} className="w-40 min-w-40 px-3 py-2">
@@ -53,10 +54,17 @@ export function CustomActivityGrid({ columns, activities, order, edit, editColum
         {rows.map(activity => <tr key={activity.id} className="border-b border-border last:border-b-0">
           <td className="px-3 py-2">{activity.time ? <time dateTime={activity.time}>{activity.time}</time> : t('noTime')}</td>
           <th scope="row" className="max-w-44 wrap-break-word px-3 py-2">{activity.title}</th>
-          {edit && <td className="px-3 py-2"><Button variant="outline" size="icon" className="size-11"
-            aria-label={t('editActivity')} title={activity.title} onClick={event => edit(activity, event.currentTarget)}>
-            <Pencil aria-hidden="true" />
-          </Button></td>}
+          {edit && <td className="px-3 py-2"><div className="flex gap-1.5">
+            <Button variant="outline" size="icon" className="size-11"
+              aria-label={t('editActivity')} title={activity.title} onClick={event => edit(activity, event.currentTarget)}>
+              <Pencil aria-hidden="true" />
+            </Button>
+            {remove && <Button variant="outline" size="icon" aria-label={t('deleteActivity')} title={activity.title}
+              className="size-11 border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
+              onClick={event => remove(activity, event.currentTarget)}>
+              <Trash2 aria-hidden="true" />
+            </Button>}
+          </div></td>}
           <td className="max-w-40 wrap-break-word px-3 py-2"><ActivityPlace value={activity.location} /></td>
           <td className="max-w-44 wrap-break-word whitespace-pre-wrap px-3 py-2"><ActivityNotes value={activity.notes} /></td>
           {columns.map(column => {
