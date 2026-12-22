@@ -4,7 +4,11 @@ from unittest import TestCase
 from unittest.mock import patch
 
 from PIL import Image
-from tripplan.models.attachments import AttachmentError, ManualPhotoInput, WorkbookAttachmentInput
+from pydantic import ValidationError
+from tripplan.models.attachments import (
+    MAX_IMPORT_IMAGE_BYTES, MAX_UPLOAD_IMAGE_BYTES, AttachmentError, InvalidManualPhoto, ManualPhotoInput,
+    WorkbookAttachmentInput,
+)
 from tripplan.services.attachments import prepare_manual_photo, prepare_workbook_attachments
 from tripplan.utils.raster_image import ImageTooLarge, decode_raster
 
@@ -54,3 +58,19 @@ class AttachmentValidationTests(TestCase):
                 with self.assertRaises(AttachmentError) as error:
                     prepare_workbook_attachments([a, b])
                 self.assertEqual((error.exception.code, error.exception.row), ("attachment_limit", 3))
+
+    def test_an_upload_fits_a_serverless_request_even_when_stored_output_may_be_larger(self):
+        data = pixel()
+        encoded = base64.b64encode(data).decode("ascii")
+        photo = ManualPhotoInput(mimeType="image/png", dataBase64=encoded)
+        item = WorkbookAttachmentInput(sheet="hotels", row=2, mimeType="image/png", dataBase64=encoded)
+        with patch("tripplan.services.attachments.MAX_UPLOAD_IMAGE_BYTES", len(data) - 1):
+            with self.assertRaises(InvalidManualPhoto):
+                prepare_manual_photo(photo)
+            with self.assertRaises(AttachmentError):
+                prepare_workbook_attachments([item])
+        longest = (MAX_UPLOAD_IMAGE_BYTES + 2) // 3 * 4
+        with self.assertRaises(ValidationError):
+            ManualPhotoInput(mimeType="image/png", dataBase64="A" * (longest + 4))
+        self.assertLess(longest, 4_500_000)
+        self.assertLess((MAX_IMPORT_IMAGE_BYTES + 2) // 3 * 4, 4_500_000)

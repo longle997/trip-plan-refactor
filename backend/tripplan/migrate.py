@@ -2,9 +2,12 @@
 import argparse
 from importlib.resources import files
 
+from psycopg import Connection
+from psycopg.rows import DictRow
+
 from .repositories.database import PostgresDatabase, database_url
 
-VERSIONS = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17)
+VERSIONS = tuple(range(1, 19))
 MIGRATION_LOCK = 45821027
 
 
@@ -16,6 +19,7 @@ def migrate(db: PostgresDatabase, target: int, *, downgrade_only: bool = False) 
     if target not in (0, *VERSIONS):
         raise ValueError("Unknown migration target.")
     with db.connect() as conn:
+        _refuse_data_api_schema(conn)
         conn.execute("SELECT pg_advisory_xact_lock(%s)", (MIGRATION_LOCK,))
         conn.execute(
             "CREATE TABLE IF NOT EXISTS tripplan_schema_history (version integer PRIMARY KEY)"
@@ -35,6 +39,18 @@ def migrate(db: PostgresDatabase, target: int, *, downgrade_only: bool = False) 
             conn.execute(_script(version, "up"))
             conn.execute("INSERT INTO tripplan_schema_history (version) VALUES (%s)", (version,))
         return target_versions
+
+
+def _refuse_data_api_schema(conn: Connection[DictRow]) -> None:
+    """Supabase serves `public` to browsers, so TripPlan must not create tables there."""
+    target = conn.execute(
+        "SELECT current_schema() AS schema, to_regrole('anon') IS NOT NULL AS has_data_api"
+    ).fetchone()
+    if target["has_data_api"] and target["schema"] in (None, "public", "graphql_public"):
+        raise RuntimeError(
+            "Refusing to migrate the public schema of a Supabase database. "
+            "Connect as the dedicated role created by scripts/supabase_setup.sql."
+        )
 
 
 def status(db: PostgresDatabase) -> tuple[int, ...]:

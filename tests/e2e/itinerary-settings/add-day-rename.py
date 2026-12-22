@@ -136,7 +136,7 @@ def test_profile(playwright, browser, name, width, height, locale, labels):
         viewer = browser.new_context(viewport={"width": width, "height": height}, locale=locale)
         view = viewer.new_page()
         share = api.post(endpoint + "/share-link").json()["key"]
-        view.goto(f"{BASE}/trips/{trip['id']}?key={share}")
+        view.goto(f"{BASE}/trips/{trip['id']}#key={share}")
         expect(view.get_by_role("heading", level=1, name="Renamed elsewhere", exact=True)).to_be_visible()
         expect(view.get_by_role("button", name=labels["rename"], exact=True)).to_have_count(0)
         expect(view.get_by_role("button", name=labels["add"], exact=True)).to_have_count(0)

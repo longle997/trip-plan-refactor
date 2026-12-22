@@ -1,7 +1,9 @@
 import type { SectionId, WorkspaceSection } from '../../shared/lib/contracts.ts'
+import { hashSection } from '../sharing/share-link.ts'
 
 export function resolveSection(hash: string, sections: WorkspaceSection[]): SectionId {
-  return sections.find(section => section.visible && '#' + section.id === hash)?.id
+  const requested = hashSection(hash)
+  return sections.find(section => section.visible && section.id === requested)?.id
     ?? sections.find(section => section.visible)?.id ?? 'itinerary'
 }
 

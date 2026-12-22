@@ -3,8 +3,9 @@
 A from-scratch implementation of TripPlan. Keeps the original app as the
 visual and behavior reference, not as source code. The current milestones cover the **local trip lifecycle** (list, create with
 dates, add/edit activities, reopen), verified Supabase accounts, read-only share
-links, and itinerary Excel import. This is not full feature parity or a deployment.
-Keep the local app on loopback and use synthetic data.
+links, and Excel import. This is not full feature parity, and nothing is deployed
+yet. Keep the local app on loopback and use synthetic data. To host it, follow
+[docs/deploy-supabase-vercel.md](docs/deploy-supabase-vercel.md).
 
 - `frontend/`: React + TypeScript + Vite, Tailwind and shadcn/ui.
   Screens and translations are owned by features; global styles only set up
@@ -39,9 +40,9 @@ npm run dev -- --host 127.0.0.1
 Open http://127.0.0.1:5173. Use **Sign in** to create a disposable account and verify its email, or sign in to a verified test account.
 
 - **Sign out** revokes the current Supabase session. Other sessions are not signed out.
-- **Share trip** creates a read-only URL for a separate browser on the same
-  machine. Rotating it invalidates the previous link. This is not public
-  production sharing.
+- **Share trip** creates a read-only URL with its key in the fragment (`#key=…`).
+  Anyone with the link who can reach the app can view the trip. Rotating it
+  invalidates the previous link. A local link works only on the same machine.
 - **Import Excel** downloads an English or Vietnamese itinerary template.
   Append keeps existing activities; Replace only affects dates in the sheet,
   requires confirmation, and stops if the itinerary changed since

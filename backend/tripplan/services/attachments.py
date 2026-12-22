@@ -3,7 +3,7 @@ from collections.abc import Sequence
 from uuid import UUID
 
 from ..models.attachments import (
-    MAX_IMAGE_BYTES, MAX_IMPORT_ATTACHMENTS, MAX_IMPORT_IMAGE_BYTES, AttachmentError,
+    MAX_IMAGE_BYTES, MAX_IMPORT_ATTACHMENTS, MAX_IMPORT_IMAGE_BYTES, MAX_UPLOAD_IMAGE_BYTES, AttachmentError,
     AttachmentMetadata, InvalidManualPhoto, ManualPhotoInput, PreparedAttachment, PreparedImage, WorkbookAttachmentInput,
 )
 from ..repositories.attachments import AttachmentRepository
@@ -26,7 +26,7 @@ def prepare_workbook_attachments(items: Sequence[WorkbookAttachmentInput]) -> li
             receipts.add(item.row)
         try:
             data = decode_raster(item.data_base64, item.mime_type,
-                                 max_bytes=min(MAX_IMAGE_BYTES, MAX_IMPORT_IMAGE_BYTES - total),
+                                 max_bytes=min(MAX_UPLOAD_IMAGE_BYTES, MAX_IMPORT_IMAGE_BYTES - total),
                                  max_pixels=MAX_IMAGE_PIXELS)
         except ImageTooLarge:
             raise AttachmentError(item.sheet, item.row, "Workbook image size limit exceeded.", code="attachment_limit") from None
@@ -40,11 +40,12 @@ def prepare_workbook_attachments(items: Sequence[WorkbookAttachmentInput]) -> li
 def prepare_manual_photo(item: ManualPhotoInput) -> PreparedImage:
     try:
         if item.mime_type in ("image/png", "image/jpeg"):
-            data = decode_raster(item.data_base64, item.mime_type, max_bytes=MAX_IMAGE_BYTES,
+            data = decode_raster(item.data_base64, item.mime_type, max_bytes=MAX_UPLOAD_IMAGE_BYTES,
                                  max_pixels=MAX_IMAGE_PIXELS)
             return PreparedImage(item.mime_type, data)
         return PreparedImage("image/png", first_frame_as_png(item.data_base64, item.mime_type,
-                             max_bytes=MAX_IMAGE_BYTES, max_pixels=MAX_IMAGE_PIXELS))
+                             max_bytes=MAX_UPLOAD_IMAGE_BYTES,
+                             max_output_bytes=MAX_IMAGE_BYTES, max_pixels=MAX_IMAGE_PIXELS))
     except ImageTooLarge:
         raise InvalidManualPhoto("The photo exceeds the image size limit.") from None
     except ValueError:

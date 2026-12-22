@@ -39,7 +39,7 @@ with sync_playwright() as pw:
             trip_id = result.json()["id"]
             key_response = api.post(f"{origin}/api/trips/{trip_id}/share-link")
             assert key_response.ok
-            link = f"{origin}/trips/{trip_id}?key={key_response.json()['key']}"
+            link = f"{origin}/trips/{trip_id}#key={key_response.json()['key']}"
             page.goto(origin, wait_until="domcontentloaded")
             trip = page.get_by_role("link", name=title, exact=False)
             expect(trip).to_be_visible()
@@ -65,7 +65,7 @@ with sync_playwright() as pw:
             page.screenshot(path=output / f"dashboard-{width}.png", animations="disabled")
             page.get_by_role("link", name="Mở chuyến đi" if vi else "Open a trip", exact=True).click()
             expect(field).to_be_focused()
-            field.fill("https://example.test/trips/" + trip_id + "?key=sample")
+            field.fill("https://example.test/trips/" + trip_id + "#key=sample")
             field.press("Enter")
             expect(page.get_by_role("alert")).to_be_visible()
             assert urlsplit(page.url).path == "/"

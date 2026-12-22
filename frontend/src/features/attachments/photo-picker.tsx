@@ -36,7 +36,7 @@ export function PhotoPicker({ label, photo, invalid, onSelect }: {
       }}>{vi ? 'Bỏ ảnh đã chọn' : 'Clear selected image'}</Button>}
     </div>
     {invalid && <p id={id + '-error'} role="alert" className="text-sm text-destructive">
-      {vi ? 'Chọn ảnh PNG, JPEG, GIF hoặc WebP không quá 4,5 MB.' : 'Choose a PNG, JPEG, GIF, or WebP image up to 4.5 MB.'}
+      {vi ? 'Chọn ảnh PNG, JPEG, GIF hoặc WebP không quá 20 MB.' : 'Choose a PNG, JPEG, GIF, or WebP image up to 20 MB.'}
     </p>}
   </div>
 }

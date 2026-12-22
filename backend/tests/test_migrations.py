@@ -3,11 +3,37 @@ from unittest import TestCase
 from psycopg.errors import CheckViolation, RaiseException, UndefinedTable
 
 from pg_fixture import create_schema
-from tripplan.migrate import VERSIONS, migrate, require_current, status
+from tripplan.migrate import VERSIONS, _refuse_data_api_schema, migrate, require_current, status
 from tripplan.repositories.database import PostgresDatabase
 
 
+class _Target:
+    def __init__(self, schema, has_data_api):
+        self.row = {"schema": schema, "has_data_api": has_data_api}
+
+    def execute(self, _query):
+        return self
+
+    def fetchone(self):
+        return self.row
+
+
 class MigrationTests(TestCase):
+    def test_every_tripplan_table_has_row_level_security(self):
+        with PostgresDatabase(create_schema(self)).connect() as conn:
+            unprotected = conn.execute("""
+                SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+                 WHERE n.nspname = current_schema() AND c.relkind IN ('r', 'p') AND NOT c.relrowsecurity
+            """).fetchall()
+        self.assertEqual(unprotected, [], "Enable row-level security in the migration that creates a table.")
+
+    def test_refuses_to_migrate_a_schema_the_data_api_serves(self):
+        for schema in (None, "public", "graphql_public"):
+            with self.subTest(schema=schema), self.assertRaisesRegex(RuntimeError, "supabase_setup.sql"):
+                _refuse_data_api_schema(_Target(schema, True))
+        _refuse_data_api_schema(_Target("tripplan_v2", True))
+        _refuse_data_api_schema(_Target("public", False))
+
     def test_clean_upgrade_rollback_and_reapply_preserve_rows_at_version_one(self):
         db = PostgresDatabase(create_schema(self, apply=False))
         self.assertEqual(status(db), ())

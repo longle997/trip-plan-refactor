@@ -1,6 +1,7 @@
 from contextlib import asynccontextmanager
 from os import environ
 from typing import Protocol
+from urllib.parse import urlsplit
 
 import httpx
 
@@ -16,7 +17,7 @@ from .endpoints.itinerary import router as itinerary_router
 from .endpoints.polls import router as polls_router
 from .endpoints.session import router as session_router
 from .endpoints.workbook import router as workbook_router
-from .endpoints.local_access import LocalApiAccess, validate_frontend_origin
+from .endpoints.access import ApiAccess, is_loopback_origin, validate_frontend_origin
 from .migrate import require_current
 from .models.attachments import InvalidManualPhoto
 from .models.collaboration import Principal
@@ -53,12 +54,15 @@ def create_app(dsn: str | None = None, *, identity: Identity | None = None) -> F
             app.state.identity = identity if identity is not None else configured_identity(client)
             yield
 
-    app = FastAPI(title="TripPlan — local rewrite", lifespan=lifespan)
+    app = FastAPI(title="TripPlan", lifespan=lifespan)
     frontend_origin = validate_frontend_origin(
         environ.get("TRIPPLAN_FRONTEND_ORIGIN", "http://127.0.0.1:5173")
     )
-    app.add_middleware(LocalApiAccess, frontend_origin=frontend_origin)
-    app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
+    app.add_middleware(ApiAccess, frontend_origin=frontend_origin)
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=(
+        ["127.0.0.1", "localhost"] if is_loopback_origin(frontend_origin)
+        else [urlsplit(frontend_origin).hostname]
+    ))
 
     @app.exception_handler(AuthUnavailable)
     async def handle_auth_unavailable(_request: Request, _error: AuthUnavailable) -> JSONResponse:

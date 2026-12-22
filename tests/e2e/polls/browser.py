@@ -150,7 +150,7 @@ def run(playwright, browser, width, height, locale, lang):
     owner_page.screenshot(path=evidence / f"{profile}-poll-results.png", animations="disabled")
 
     key = owner_api.post(endpoint + "/share-link").json()["key"]
-    guest.goto(url + "?key=" + key + "#polls")
+    guest.goto(url + "#key=" + key + "&section=polls")
     expand(guest)
     expect(guest.get_by_text(title, exact=True).filter(visible=True)).to_be_visible()
     expect(guest.get_by_role("button", name=labels["add"], exact=True)).to_have_count(0)

@@ -1,17 +1,20 @@
 import { unzipSync } from 'fflate'
+import { fitImage, ImageSizeError } from '../attachments/fit-image.ts'
 import { validateTripWorkbookContainer, type ImportedWorkbook } from './trip-workbook.ts'
 import { decodeWorkbookXml, localTag, walkWorkbookXml } from './workbook-xml.ts'
 
 export const MAX_WORKBOOK_PICTURE_BYTES = 4_500_000
 export const MAX_WORKBOOK_PICTURES = 100
 export const MAX_TOTAL_WORKBOOK_PICTURE_BYTES = 12_000_000
+// Pictures are shrunk to share this so the import fits in one serverless request.
+export const MAX_UPLOAD_PICTURE_BYTES = 3_000_000
 export const WORKBOOK_PICTURE_SHEETS = { 'Khách sạn': 'hotels', 'Ăn uống': 'foodPlaces', 'Chi phí': 'expenses' } as const
 
 export type WorkbookPictureMime = 'image/png' | 'image/jpeg'
 export type WorkbookPictureKey = typeof WORKBOOK_PICTURE_SHEETS[keyof typeof WORKBOOK_PICTURE_SHEETS]
 export interface WorkbookPicture { key: WorkbookPictureKey; row: number; mime: WorkbookPictureMime; bytes: Uint8Array }
 export class WorkbookPictureError extends Error {
-  readonly code: 'imageUnsupported' | 'imageSheet' | 'imageRow' | 'imageCount' | 'imageType'
+  readonly code: 'imageUnsupported' | 'imageSheet' | 'imageRow' | 'imageCount' | 'imageType' | 'imageSize'
   readonly sheet?: string
   readonly row?: number
   constructor(code: WorkbookPictureError['code'], sheet?: string, row?: number) {
@@ -192,4 +195,24 @@ export function extractWorkbookImages(bytes: Uint8Array, imported: ImportedWorkb
   }
   if (parts.some(path => !used.has(path))) throw new WorkbookPictureError('imageUnsupported')
   return pictures
+}
+
+export async function fitWorkbookPictures(pictures: WorkbookPicture[], fit = fitImage): Promise<WorkbookPicture[]> {
+  // Smallest first, so what a small picture leaves unused goes to the larger ones.
+  const order = pictures.map((_, index) => index).sort((a, b) => pictures[a].bytes.length - pictures[b].bytes.length)
+  const fitted = [...pictures]
+  let remaining = MAX_UPLOAD_PICTURE_BYTES
+  for (const [done, index] of order.entries()) {
+    const picture = pictures[index]
+    const share = Math.floor(remaining / (order.length - done))
+    try {
+      const result = await fit(new Blob([picture.bytes.slice()], { type: picture.mime }), picture.mime, share)
+      const bytes = new Uint8Array(await result.blob.arrayBuffer())
+      fitted[index] = { ...picture, mime: result.mimeType, bytes }
+      remaining -= bytes.length
+    } catch (cause) {
+      throw new WorkbookPictureError(cause instanceof ImageSizeError ? 'imageSize' : 'imageType')
+    }
+  }
+  return fitted
 }

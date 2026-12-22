@@ -17,6 +17,7 @@ import { FavoriteCards } from './favorite-cards'
 import { sectionCopy } from './section-copy'
 import { SectionRows } from './section-rows'
 import { matchesSectionSearch } from './search'
+import { sectionHash } from '@/features/sharing/share-link'
 
 const tabs: Partial<Record<SectionId, Array<{ kind: EntryKind; label: MessageKey }>>> = {
   transport: [{ kind: 'ride', label: 'rideTab' }, { kind: 'rental', label: 'rentalTab' }],
@@ -47,7 +48,7 @@ export function CustomTitleEditor({ trip, custom, close, updated }: {
       if (!custom) {
         const known = new Set(trip.sectionData.customSections.map(section => section.id))
         const created = result.sectionData.customSections.find(section => !known.has(section.id))
-        if (created) window.location.hash = created.id
+        if (created) window.location.hash = sectionHash(created.id, window.location.hash)
       }
     }}>
     <Label htmlFor="custom-section-name">{t('customSectionName')}</Label>

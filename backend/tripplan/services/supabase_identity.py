@@ -1,23 +1,20 @@
-"""Verify a Supabase user remotely, then check its still-active database session."""
-from collections.abc import Callable
+"""Verify a bearer token with Supabase Auth on every protected request."""
 from uuid import UUID
 
 import httpx
 import jwt
-import psycopg
 
 from ..models.collaboration import Principal, normalize_email
 
 
 class AuthUnavailable(Exception):
-    """The identity or session provider did not return a reliable answer."""
+    """The identity provider did not return a reliable answer."""
 
 
 class SupabaseIdentity:
-    def __init__(self, auth_url: str, public_key: str, active_session: Callable[[UUID, UUID], bool], client: httpx.Client):
+    def __init__(self, auth_url: str, public_key: str, client: httpx.Client):
         self.user_url = auth_url.rstrip("/") + "/user"
         self.public_key = public_key
-        self.active_session = active_session
         self.client = client
 
     def user_id(self, token: str | None) -> UUID | None:
@@ -46,39 +43,45 @@ class SupabaseIdentity:
             user_id = UUID(user["id"])
             email = normalize_email(user["email"])
             # Supabase's /user has already authenticated this exact bearer token.
-            # Read its session identifier only after the provider accepts it.
+            # Read its claims only after the provider accepts it.
             claims = jwt.decode(token, options={"verify_signature": False})
             if claims.get("role") != "authenticated" or UUID(claims["sub"]) != user_id:
                 return None
-            session_id = UUID(claims["session_id"])
+            # Auth rejects a signed-out session at /user, but skips that check for a
+            # token that names no session.
+            if UUID(claims["session_id"]).int == 0:
+                return None
         except (jwt.InvalidTokenError, KeyError, TypeError, ValueError, AttributeError):
             return None
-        try:
-            metadata = user.get("user_metadata")
-            full_name = metadata.get("full_name") or metadata.get("name") if isinstance(metadata, dict) else None
-            display_name = " ".join(full_name.replace("\x00", "").split())[:120] if isinstance(full_name, str) else None
-            return Principal(user_id, email, display_name) if self.active_session(session_id, user_id) else None
-        except psycopg.Error:
-            raise AuthUnavailable from None
+        return Principal(user_id, email, _display_name(user.get("user_metadata")))
+
+
+def _display_name(metadata: object) -> str | None:
+    if not isinstance(metadata, dict):
+        return None
+    # Sign-up stores `display_name`; other providers use `full_name` or `name`.
+    for key in ("display_name", "full_name", "name"):
+        value = metadata.get(key)
+        if isinstance(value, str):
+            cleaned = " ".join(value.replace("\x00", "").split())[:120]
+            if cleaned:
+                return cleaned
+    return None
 
 
 def configured_identity(client: httpx.Client) -> SupabaseIdentity:
     from os import environ
     from urllib.parse import urlsplit
 
-    from ..repositories.auth_sessions import AuthSessions
-    from ..repositories.database import PostgresDatabase
-
     url = environ.get("TRIPPLAN_SUPABASE_AUTH_URL", "").rstrip("/")
     key = environ.get("TRIPPLAN_SUPABASE_PUBLIC_KEY", "")
-    dsn = environ.get("TRIPPLAN_AUTH_SESSION_DSN", "")
     parsed = urlsplit(url)
     if (
         not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment
         or (parsed.scheme != "https" and not (
             parsed.scheme == "http" and parsed.hostname in {"localhost", "127.0.0.1", "::1"}
         ))
-        or not key or not dsn
+        or not key
     ):
-        raise RuntimeError("Configure the Supabase Auth URL, public key, and read-only session connection.")
-    return SupabaseIdentity(url, key, AuthSessions(PostgresDatabase(dsn)).active, client)
+        raise RuntimeError("Configure the Supabase Auth URL and publishable key.")
+    return SupabaseIdentity(url, key, client)

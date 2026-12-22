@@ -165,14 +165,14 @@ def run(playwright, browser, width, height, locale, lang):
     key = api.post(endpoint + "/share-link").json()["key"]
     viewer = browser.new_context(viewport={"width": width, "height": height}, locale=locale)
     guest = viewer.new_page()
-    guest.goto(url + "?key=" + key + "#lodging")
+    guest.goto(url + "#key=" + key + "&section=lodging")
     expect(guest.get_by_text("Pine Lodge", exact=True).filter(visible=True)).to_be_visible()
     expect(guest.get_by_text("0700000000", exact=True)).to_have_count(0)
     expect(guest.get_by_role("button", name=label["add"], exact=True)).to_have_count(0)
     guest.reload()
     expect(guest.get_by_text("Pine Lodge", exact=True).filter(visible=True)).to_be_visible()
     for fragment, guest_text in (("transport", "Airport Shuttle"), ("favorites", "Vườn hoa"), (section["id"], "Pack a raincoat")):
-        guest.goto(url + "?key=" + key + "#" + fragment)
+        guest.goto(url + "#key=" + key + "&section=" + fragment)
         expect(guest.get_by_text(guest_text, exact=True).filter(visible=True)).to_be_visible()
     viewer.close()
     api.dispose()

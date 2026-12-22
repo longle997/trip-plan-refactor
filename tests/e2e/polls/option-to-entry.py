@@ -58,7 +58,7 @@ def run(playwright, browser, width, height, lang):
         assert response.ok, response.status
 
     key = api.post(endpoint + "/share-link").json()["key"]
-    guest.goto(url + "?key=" + key + "#polls")
+    guest.goto(url + "#key=" + key + "&section=polls")
 
     def expand(page, category):
         page.get_by_role("button", name=labels["expand"] + ": Poll " + category, exact=True).click()

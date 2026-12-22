@@ -1,15 +1,28 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { sessionApi, tripApi } from '../src/shared/lib/api.ts'
-import { parseReadOnlyKey, readOnlyLink } from '../src/features/sharing/share-link.ts'
+import { hashSection, parseReadOnlyKey, readOnlyLink, sectionHash } from '../src/features/sharing/share-link.ts'
 
-test('the read-only URL is fresh, scoped to the current origin and encodes its key', () => {
-  const link = readOnlyLink('http://127.0.0.1:5173', 'my trip', 'a+b &?')
-  assert.equal(link, 'http://127.0.0.1:5173/trips/my%20trip?key=a%2Bb+%26%3F')
-  assert.equal(parseReadOnlyKey(new URL(link).search), 'a+b &?')
-  assert.equal(parseReadOnlyKey('?key=A&key=B'), undefined)
-  assert.equal(parseReadOnlyKey('?token=A'), undefined)
-  assert.equal(parseReadOnlyKey('?key='), undefined)
+test('the read-only URL keeps its key in the fragment, which is never sent to a server', () => {
+  const link = new URL(readOnlyLink('http://127.0.0.1:5173', 'my trip', 'a+b &?'))
+  assert.equal(link.pathname + link.search, '/trips/my%20trip')
+  assert.equal(link.hash, '#key=a%2Bb+%26%3F')
+  assert.equal(parseReadOnlyKey(link.hash), 'a+b &?')
+  assert.equal(parseReadOnlyKey('#key=A&key=B'), undefined)
+  assert.equal(parseReadOnlyKey('#token=A'), undefined)
+  assert.equal(parseReadOnlyKey('#key='), undefined)
+  assert.equal(parseReadOnlyKey('#lodging'), undefined)
+})
+
+test('changing section keeps a viewer key and leaves other addresses plain', () => {
+  assert.equal(sectionHash('lodging', ''), '#lodging')
+  assert.equal(sectionHash('lodging', '#members'), '#lodging')
+  assert.equal(sectionHash('lodging', '#key=secret'), '#key=secret&section=lodging')
+  assert.equal(sectionHash('members', '#key=secret&section=lodging'), '#key=secret&section=members')
+  assert.equal(hashSection('#lodging'), 'lodging')
+  assert.equal(hashSection('#key=secret&section=lodging'), 'lodging')
+  assert.equal(hashSection('#key=secret'), '')
+  assert.equal(parseReadOnlyKey(sectionHash('lodging', '#key=secret')), 'secret')
 })
 
 test('session status is read-only and never submits a password or JSON payload', async t => {
@@ -133,14 +146,15 @@ test('protected attachment reads use the matching trip path and never put a view
 test('pasted trip links return a canonical local path with one opaque key', async () => {
   const { pastedTripPath } = await import('../src/features/sharing/share-link.ts')
   const origin = 'https://trip.example'
-  const path = '/trips/0476891a-4958-48e6-9a5f-50a02d69dd0c?key=valid_key-123'
+  const path = '/trips/0476891a-4958-48e6-9a5f-50a02d69dd0c#key=valid_key-123'
   assert.equal(pastedTripPath(' ' + origin + path + ' ', origin), path)
   assert.equal(pastedTripPath(path, origin), path)
+  assert.equal(pastedTripPath(origin + path + '&section=lodging', origin), path)
   for (const invalid of [
     'javascript:alert(1)', 'https://other.example' + path, '//' + 'trip.example' + path,
     origin + ':444' + path, 'https://user@trip.example' + path, path + '&key=duplicate',
     path + '&foo=bar', path + '#settings', path.replace('valid_key-123', ''),
-    path.replace('valid_key-123', 'a%0Ab'), path.replace('/trips/', '/other/'),
+    path.replace('#key=', '?key='), path.replace('valid_key-123', 'a%0Ab'), path.replace('/trips/', '/other/'),
     path.replace('/trips/', '/other/../trips/'), path.replace('0476891a-4958-48e6-9a5f-50a02d69dd0c', 'invalid'),
   ]) assert.equal(pastedTripPath(invalid, origin), undefined, invalid)
 })

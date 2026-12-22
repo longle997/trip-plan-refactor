@@ -7,15 +7,19 @@ import { Brand } from '@/shared/ui/brand'
 import { CreateTripDialog } from '@/features/trips/create-trip-dialog'
 import { useSession } from '@/features/session/session-provider'
 import { resolveSection } from './sections'
+import { sectionHash } from '@/features/sharing/share-link'
 
 function observeHash(notify: () => void) {
   window.addEventListener('hashchange', notify)
   return () => window.removeEventListener('hashchange', notify)
 }
 
+function useHash() {
+  return useSyncExternalStore(observeHash, () => window.location.hash)
+}
+
 export function useActiveSection(trip: Trip) {
-  const hash = useSyncExternalStore(observeHash, () => window.location.hash)
-  return resolveSection(hash, trip.sections)
+  return resolveSection(useHash(), trip.sections)
 }
 
 const icons = { itinerary: CalendarDays, members: Users, expenses: Coins, polls: ClipboardCheck, lodging: BedDouble, transport: CarFront, favorites: Star }
@@ -32,6 +36,7 @@ export function WorkspaceNavigation({ trip, active, mobile }: { trip: Trip; acti
   const { t } = useLanguage()
   const { state: session } = useSession()
   const nav = useRef<HTMLElement>(null)
+  const hash = useHash()
   const [overflow, setOverflow] = useState(false)
   const visibleCount = trip.sections.filter(item => item.visible).length
 
@@ -60,7 +65,7 @@ export function WorkspaceNavigation({ trip, active, mobile }: { trip: Trip; acti
     className={cn('grid gap-1', mobile && 'h-[calc(var(--workspace-dock-height)-1px)] grid-flow-col auto-cols-[20%] gap-0 overflow-x-auto overscroll-x-contain snap-x snap-proximity [scrollbar-width:none]')}>
     {trip.sections.filter(item => item.visible).map(({ id }) => {
       const Icon = id === 'itinerary' || id === 'members' || id === 'expenses' || id === 'polls' || id === 'lodging' || id === 'transport' || id === 'favorites' ? icons[id] : Table2
-      return <a key={id} href={'#' + id} aria-current={active === id ? 'page' : undefined}
+      return <a key={id} href={sectionHash(id, hash)} aria-current={active === id ? 'page' : undefined}
         className={cn('flex min-w-0 items-center gap-2.5 rounded-lg px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
           mobile ? 'snap-start flex-col justify-center gap-1 px-1 py-1 text-[11px] leading-none' : 'min-h-10',
           active === id ? 'bg-secondary font-bold text-foreground' : 'text-muted-foreground hover:bg-secondary/60')}>

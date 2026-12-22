@@ -239,7 +239,7 @@ def test_profile(playwright, browser, name, width, height, locale, labels):
         share = api.post(endpoint + "/share-link").json()["key"]
         viewer = browser.new_context(viewport={"width": width, "height": height}, locale=locale)
         with_view = viewer.new_page()
-        with_view.goto(f"{page_url}?key={share}")
+        with_view.goto(f"{page_url}#key={share}")
         expect(with_view.get_by_text("Cầu Đất", exact=True)).to_be_visible()
         expect(with_view.get_by_role("button", name=labels["add"], exact=True)).to_have_count(0)
         expect(with_view.get_by_role("button", name=labels["columns"], exact=True)).to_have_count(0)

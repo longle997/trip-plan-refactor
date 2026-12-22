@@ -136,7 +136,7 @@ def check(playwright, browser, profile, width, height, locale, labels):
     key = api.post(endpoint + "/share-link").json()["key"]
     viewer = browser.new_context(viewport={"width": width, "height": height}, locale=locale)
     guest = viewer.new_page()
-    guest.goto(url + "?key=" + key + "#members")
+    guest.goto(url + "#key=" + key + "&section=members")
     expect(guest.get_by_text("An Phạm", exact=True).filter(visible=True)).to_be_visible()
     expect(guest.get_by_text("0700000000", exact=True)).to_have_count(0)
     expect(guest.get_by_role("button", name=add, exact=True)).to_have_count(0)

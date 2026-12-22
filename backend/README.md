@@ -1,8 +1,9 @@
-# TripPlan backend (local rewrite)
+# TripPlan backend
 
-FastAPI uses PostgreSQL for trips and Supabase Auth for account identity. Keep
-the app on loopback; this is not a production deployment. Use only a disposable
-Supabase provider and test data. Do not point the examples at a live project.
+FastAPI uses PostgreSQL for trips and Supabase Auth for account identity. For
+local work keep the app on loopback and use only a disposable Supabase provider
+and test data. To host it, follow the
+[Supabase and Vercel setup](../docs/deploy-supabase-vercel.md).
 
 ## Setup
 
@@ -18,14 +19,9 @@ Configure the following in the backend environment (not in Git):
 - `TRIPPLAN_SUPABASE_AUTH_URL`: disposable Supabase Auth URL including `/auth/v1`
   when using the Supabase project's gateway.
 - `TRIPPLAN_SUPABASE_PUBLIC_KEY`: the same project's publishable key.
-- `TRIPPLAN_AUTH_SESSION_DSN`: DSN for a dedicated read-only connection to
-  the database backing that **same Auth service**. A database administrator
-  grants the role only `USAGE ON SCHEMA auth` and `SELECT (id, user_id) ON auth.sessions`;
-  because Supabase enables row-level security on this table, an Auth schema
-  administrator must also permit a SELECT policy for that dedicated role.
-  Do not grant access to browser or Data API roles. The reader must not receive
-  service credentials, write privileges, or RLS bypass.
-  Keep connection credentials out of source, logs, browser bundles and screenshots.
+- `TRIPPLAN_FRONTEND_ORIGIN`: the one origin the browser uses (default
+  `http://127.0.0.1:5173`). A loopback origin limits the API to this machine. A
+  hosted deployment sets its public `https://` origin.
 - `TRIPPLAN_TEST_DATABASE_URL`: known disposable loopback PostgreSQL DSN for regression tests.
 
 ```sh
@@ -41,9 +37,11 @@ python -m uvicorn tripplan.main:create_app --factory --host 127.0.0.1 --port 800
 Frontend configuration is documented in the [project README](../README.md).
 The app fails to start if required backend Auth settings are missing; the
 credential-free login endpoint and cookie are gone. On protected requests the
-API asks the configured Auth service to verify the bearer token and checks that
-its session still exists. Missing or revoked identities cannot use owner routes.
-Auth outages are not treated as valid sessions.
+API asks the configured Auth service to verify the bearer token. Auth rejects the
+token of a signed-out session, so the API keeps no session list of its own; run
+`scripts/check_signout.py` to confirm this against a new provider. Missing or
+revoked identities cannot use owner routes. Auth outages are not treated as
+valid sessions.
 
 ## Migrations and rollback
 
@@ -54,6 +52,11 @@ Auth outages are not treated as valid sessions.
   an old demo share URL may claim them. Assigning past trips requires its own
   reviewed mapping and migration. SQLite is not read.
 - `0004` stores owner-granted editor access; rolling it back removes editor grants.
+- `0018` enables row-level security on every TripPlan table, with no policies, so
+  only the owning role can read them. A later migration that adds a table must
+  enable it too; a test checks this.
+- On a Supabase database, migrate as the role from `scripts/supabase_setup.sql`.
+  The runner refuses to create tables in `public`, which the Data API exposes.
 - Back up before migrating. Rolling back below schema 3 drops ownership values;
   do not switch back to the demo app with real data. The current application
   requires schema 4 and never applies migrations automatically.
@@ -82,10 +85,14 @@ a skip, not a pass.
 
 ## API
 
-Host and peer checks limit the API to loopback. Writes reject browser Origins
-other than `TRIPPLAN_FRONTEND_ORIGIN` (default `http://127.0.0.1:5173`).
-Use a local same-origin frontend proxy for `/api`. Do not expose the proxy or
-API to the public or to a LAN.
+The browser reaches `/api` on the same origin as the app: through the Vite proxy
+locally, and through the `vercel.json` rewrite when hosted. Writes reject browser
+Origins other than `TRIPPLAN_FRONTEND_ORIGIN`, and the Host header must match it.
+With a loopback origin, peer checks also limit the API to this machine. Do not
+expose a local API or proxy to the public or to a LAN.
+
+Vercel limits a request body to 4.5 MB. The browser shrinks larger photos before
+upload, to at most 3 MB for one photo or for all pictures in a workbook.
 
 - `GET /api/session` reports whether the request has a current verified account.
 - Password and email verification operations go directly to Supabase through
@@ -105,7 +112,8 @@ API to the public or to a LAN.
 - `POST /api/trips/{id}/share-link` creates a new read-only key each call,
   invalidating the previous one. An anonymous client can send that key in
   `X-Trip-View-Key` when reading this specific trip and receives
-  `access: "viewer"`. Share keys are not production or remote URLs.
+  `access: "viewer"`. The browser keeps the key in the URL fragment
+  (`/trips/{id}#key=…`), which is not sent to the server or its request logs.
 - `POST /api/trips/{id}/itinerary-import` accepts parsed JSON, not file uploads:
   `{mode, days: [{date, activities: [{title, time, location, notes}]}]}`.
   Each day is unique and inside the date range. Up to 1,000 activities
@@ -120,4 +128,4 @@ API to the public or to a LAN.
 
 The code separates HTTP routing (`endpoints/`), business rules (`services/`),
 storage (`repositories/`), data contracts (`models/`), and common helpers
-(`utils/`). Still pending: editor invitations, deployment, and the other TripPlan feature areas.
+(`utils/`). Still pending: editor invitations and file storage outside the database.

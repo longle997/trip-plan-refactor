@@ -25,6 +25,7 @@ import { ExcelImportDialog } from '@/features/excel/excel-import-dialog'
 
 import { Members } from '@/features/workspace/members'
 import { WorkspaceActionBar } from '@/features/workspace/workspace-action-bar'
+import { sectionHash } from '@/features/sharing/share-link'
 import { useActiveSection, WorkspaceNavigation } from '@/features/workspace/navigation'
 import { SectionsDialog } from '@/features/workspace/sections-dialog'
 import { AddSectionDialog, ReorderSectionsDialog } from '@/features/workspace/section-actions'
@@ -102,7 +103,7 @@ function Workspace({ trip, viewKey, save, addDay, saveDays, deleteActivity, save
     } else {
       setSectionPrefill({ ...target, name })
     }
-    window.location.hash = target.section
+    window.location.hash = sectionHash(target.section, window.location.hash)
   }
 
   function openEditor(next: ActivityEditor, trigger: HTMLButtonElement) {
@@ -166,8 +167,9 @@ function Workspace({ trip, viewKey, save, addDay, saveDays, deleteActivity, save
   }
 
   function selectAddedSection(id: string) {
-    sectionDestination.current = window.location.hash !== '#' + id
-    window.location.hash = id
+    const destination = sectionHash(id, window.location.hash)
+    sectionDestination.current = window.location.hash !== destination
+    window.location.hash = destination
   }
 
   return <div className="grid min-h-dvh min-w-0 [--workspace-dock-height:64px] lg:grid-cols-[16rem_minmax(0,1fr)]">

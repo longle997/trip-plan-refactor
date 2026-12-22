@@ -9,8 +9,8 @@ from ..models.workbook import WorkbookImport
 from .itinerary import Service, workspace_snapshot
 from .session import SignedIn
 
-# 12 MB decoded images require 16 MB in JSON, in addition to workbook text.
-_MAX_WORKBOOK_BODY_BYTES = 50_000_000
+# The same limit a serverless platform puts on a request body.
+_MAX_WORKBOOK_BODY_BYTES = 4_500_000
 
 
 class BoundedWorkbookRoute(APIRoute):

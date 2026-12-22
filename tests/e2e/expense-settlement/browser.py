@@ -151,7 +151,7 @@ def run(playwright, browser, width, height, locale, lang):
     key = api.post(endpoint + "/share-link").json()["key"]
     guest = browser.new_context(viewport={"width": width, "height": height}, locale=locale)
     viewer = guest.new_page()
-    viewer.goto(url + "?key=" + key + "#expenses")
+    viewer.goto(url + "#key=" + key + "&section=expenses")
     expect(viewer.get_by_text("Tea for three", exact=True).filter(visible=True)).to_be_visible()
     expect(viewer.get_by_role("button", name=labels["add"], exact=True)).to_have_count(0)
     viewer.get_by_role("button", name=labels["settlement"], exact=True).click()

@@ -7,10 +7,13 @@ from pydantic import Field, StringConstraints
 
 from .common import RequestModel
 
+# Base64 request bodies must fit a serverless platform's 4.5 MB limit.
+MAX_UPLOAD_IMAGE_BYTES = 3_000_000
+MAX_IMPORT_IMAGE_BYTES = 3_000_000
+# A stored image, including a GIF or WebP normalized to PNG.
 MAX_IMAGE_BYTES = 4_500_000
-MAX_IMPORT_IMAGE_BYTES = 12_000_000
 MAX_IMPORT_ATTACHMENTS = 100
-MAX_IMAGE_BASE64_LENGTH = (MAX_IMAGE_BYTES + 2) // 3 * 4
+MAX_IMAGE_BASE64_LENGTH = (MAX_UPLOAD_IMAGE_BYTES + 2) // 3 * 4
 AttachmentSheet = Literal["hotels", "foodPlaces", "expenses"]
 StoredAttachmentSheet = Literal["hotels", "foodPlaces", "expenses", "checkIns"]
 ImageMime = Literal["image/png", "image/jpeg"]

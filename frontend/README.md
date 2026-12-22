@@ -10,7 +10,7 @@ Requires Node.js 24 and the separate local TripPlan API. From this folder:
 - `npm test` runs the frontend unit tests.
 - `npm run dev -- --host 127.0.0.1` starts the development site.
 - `npm run build` type-checks and builds the site.
-- `TRIPPLAN_API_TARGET=http://127.0.0.1:8000` configures the dev server proxy. Production hosting is outside this slice. The server-side API is local-only until authentication is implemented.
+- `TRIPPLAN_API_TARGET=http://127.0.0.1:8000` configures the dev server proxy. For hosting, see [the Supabase and Vercel setup](../docs/deploy-supabase-vercel.md).
 
 ## Structure and boundaries
 

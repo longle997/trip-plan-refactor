@@ -10,6 +10,7 @@ from getpass import getpass
 import httpx
 
 API = os.environ.get("TRIPPLAN_API_URL", "http://127.0.0.1:8000")
+WEB = os.environ.get("TRIPPLAN_FRONTEND_ORIGIN", "http://127.0.0.1:5173")
 
 DAYS = (
     (("09:00", "Đến Đà Lạt và nhận phòng", "Khách sạn mẫu"), ("18:30", "Chợ đêm", "Chợ Đà Lạt")),
@@ -45,7 +46,7 @@ def main() -> None:
                 "name": name, "phone": "0000000000", "expectedRevision": revision,
             }).raise_for_status()
 
-    print("Created a synthetic trip. Open http://127.0.0.1:5173/trips/" + trip["id"])
+    print(f"Created a synthetic trip. Open {WEB}/trips/{trip['id']}")
 
 
 if __name__ == "__main__":

@@ -8,7 +8,7 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, Di
 import { excelImportCopy } from './excel-import-copy'
 import { ExcelWorkbookError, type ImportMode } from './itinerary-workbook'
 import { MAX_TRIP_WORKBOOK_BYTES, makeTripWorkbookTemplate, parseTripWorkbook, TripWorkbookError, validateTripWorkbookContainer } from './trip-workbook'
-import { extractWorkbookImages, WorkbookPictureError, type WorkbookPicture } from './workbook-images'
+import { extractWorkbookImages, fitWorkbookPictures, WorkbookPictureError, type WorkbookPicture } from './workbook-images'
 import { workbookCanSubmit } from './workbook-confirmation'
 
 type Parsed = ReturnType<typeof parseTripWorkbook>
@@ -93,7 +93,7 @@ export function ExcelImportDialog({ tripId, revision, onImported }: {
       validateTripWorkbookContainer(bytes, { allowImages: true })
       const { default: readWorkbook } = await import('read-excel-file/browser')
       const workbook = parseTripWorkbook(await readWorkbook(bytes))
-      const pictures = extractWorkbookImages(bytes, workbook)
+      const pictures = await fitWorkbookPictures(extractWorkbookImages(bytes, workbook))
       if (version === readingVersion.current) setPreview({ workbook, pictures, revision, name: file.name })
     } catch (cause) {
       if (version === readingVersion.current) {
