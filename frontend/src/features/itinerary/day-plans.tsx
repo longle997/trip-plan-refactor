@@ -1,5 +1,5 @@
 import { useId, useRef, useState } from 'react'
-import { CalendarDays, ChevronDown, Clock3, MapPin, MoonStar, NotebookText, Pencil, Settings2, Sun, Sunrise, Trash2 } from 'lucide-react'
+import { CalendarDays, ChevronDown, Clock3, MapPin, MoonStar, NotebookText, Pencil, Sun, Sunrise, Trash2 } from 'lucide-react'
 import type { Activity, ItineraryColumn, ItineraryMode, TripDay } from '@/shared/lib/contracts'
 import { formatDate } from '@/shared/lib/dates'
 import { useLanguage } from '@/shared/lib/i18n'
@@ -79,10 +79,9 @@ function ActivityRow({ activity, edit, remove }: { activity: Activity; edit?: Ed
   </li>
 }
 
-export function DayPlan({ day, number, order, edit, remove, settings, columns, editColumn }: {
+export function DayPlan({ day, number, order, edit, remove, columns, editColumn }: {
   day: TripDay; number?: number; order: PlanOrder; edit?: EditActivity
   remove?: EditActivity
-  settings?: (trigger: HTMLButtonElement) => void
   columns: ItineraryColumn[]
   editColumn?: EditColumn
 }) {
@@ -91,8 +90,6 @@ export function DayPlan({ day, number, order, edit, remove, settings, columns, e
   return <section className={cn("grid min-w-0 gap-2 md:gap-0 md:overflow-hidden md:rounded-xl md:border md:border-border", edit ? "[--row-action-width:7.875rem]" : "[--row-action-width:0px]")}>
     {number && <div className="flex min-w-0 items-center justify-between gap-2 rounded-md bg-primary px-3.5 py-2 text-primary-foreground md:rounded-none">
       <h3 className="text-sm font-semibold">{t('day')} {number} <span className="ml-2 font-normal">{day.date ? formatDate(day.date, locale) : t('noDate')}</span></h3>
-      {settings && <Button type="button" variant="secondary" size="icon" aria-label={t('daySettings') + ': ' + t('day') + ' ' + number}
-        className="size-11 shrink-0" onClick={event => settings(event.currentTarget)}><Settings2 aria-hidden="true" /></Button>}
     </div>}
     {!day.activities.length
       ? <p className="rounded-lg border border-dashed border-border px-4 py-6 text-sm text-muted-foreground md:rounded-none md:border-0">{t('noActivities')}</p>

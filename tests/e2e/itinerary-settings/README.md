@@ -16,3 +16,7 @@ For an actual Auth regression, use the same disposable loopback GoTrue, local SM
 ## Add Day, rename and dashboard dates
 
 `add-day-rename.py` takes the same setup and environment variables as `browser.py`. It checks the suggested date, a duplicate date, an undated day, the title-only rename and a stale rename, that dating an undated trip updates the dashboard, and that a viewer gets neither control.
+
+## Day settings
+
+`day-settings.py` uses the same setup. It checks the multi-day save: prefilled dates, a duplicate date, keeping at least one day, the deletion confirmation (including a double click), swapped and cleared dates with unchanged day IDs and activities, and a stale save.

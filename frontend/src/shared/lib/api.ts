@@ -1,5 +1,5 @@
 import { authHeaders } from "../../features/session/supabase.ts"
-import type { TripAttachment, WorkbookAttachmentUpload, Activity, ActivityDraft, EditorGrant, ExpenseDraft, ContributionDraft, ItineraryColumnsEdit, Member, MemberDraft, WorkspaceSection, SectionEntryDraft, BuiltinColumnKind, ItineraryColumn, Trip, PollDraft, TripDraft, TripPreferences, ListedTrip } from './contracts'
+import type { TripAttachment, WorkbookAttachmentUpload, Activity, ActivityDraft, EditorGrant, ExpenseDraft, ContributionDraft, ItineraryColumnsEdit, Member, MemberDraft, WorkspaceSection, SectionEntryDraft, BuiltinColumnKind, ItineraryColumn, Trip, PollDraft, TripDraft, TripPreferences, ListedTrip, DaysDraft } from './contracts'
 
 export class ApiError extends Error {
   readonly status: number
@@ -168,18 +168,14 @@ export const tripApi = {
       method: 'PUT', body: JSON.stringify(preferences),
     })
   },
-  saveDay(tripId: string, date: string | null, expectedRevision: number, dayId?: string) {
-    return request<Trip>(dayPath(tripId, dayId), {
-      method: dayId ? 'PUT' : 'POST', body: JSON.stringify({ date, expectedRevision }),
-    })
+  addDay(tripId: string, date: string | null, expectedRevision: number) {
+    return request<Trip>(dayPath(tripId), { method: 'POST', body: JSON.stringify({ date, expectedRevision }) })
+  },
+  saveDays(tripId: string, draft: DaysDraft) {
+    return request<Trip>(dayPath(tripId), { method: 'PUT', body: JSON.stringify(draft) })
   },
   deleteTrip(tripId: string, expectedRevision: number) {
     return request<void>('/trips/' + encodeURIComponent(tripId), {
-      method: 'DELETE', body: JSON.stringify({ expectedRevision, confirm: true }),
-    })
-  },
-  deleteDay(tripId: string, dayId: string, expectedRevision: number) {
-    return request<void>(dayPath(tripId, dayId), {
       method: 'DELETE', body: JSON.stringify({ expectedRevision, confirm: true }),
     })
   },

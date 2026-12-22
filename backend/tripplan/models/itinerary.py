@@ -94,6 +94,27 @@ class DayEdit(RevisionCheck):
     date: IsoDate | None
 
 
+class ScheduledDay(RequestModel):
+    id: UUID
+    date: IsoDate | None
+
+
+class DaysEdit(RevisionCheck):
+    days: list[ScheduledDay] = Field(min_length=1, max_length=366)
+    removed_day_ids: list[UUID] = Field(default_factory=list, max_length=366, alias="removedDayIds")
+    confirm: bool = False
+
+    @model_validator(mode="after")
+    def validate_days(self) -> Self:
+        identities = [day.id for day in self.days] + self.removed_day_ids
+        dates = [day.date for day in self.days if day.date is not None]
+        if len(set(identities)) != len(identities) or len(set(dates)) != len(dates):
+            raise ValueError("Each day and date may appear only once.")
+        if self.removed_day_ids and not self.confirm:
+            raise ValueError("Removing days needs confirmation.")
+        return self
+
+
 class ConfirmDelete(RevisionCheck):
     confirm: Literal[True]
 

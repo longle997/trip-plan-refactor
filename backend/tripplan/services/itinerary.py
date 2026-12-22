@@ -2,7 +2,7 @@ from datetime import date
 from uuid import UUID, uuid4
 
 from ..models.finance import ContributionEdit, ExpenseEdit, FundEdit
-from ..models.itinerary import Activity, ActivityDraft, ActivityEdit, DayEdit, ItineraryColumnsEdit, ItineraryImport, ItineraryPreferences, ListedTrip, Trip, TripAccess, TripDraft, TripSummary
+from ..models.itinerary import Activity, ActivityDraft, ActivityEdit, DayEdit, DaysEdit, ItineraryColumnsEdit, ItineraryImport, ItineraryPreferences, ListedTrip, Trip, TripAccess, TripDraft, TripSummary
 from ..models.itinerary import MemberEdit, SectionsEdit
 from ..models.navigation import Member
 from ..models.workbook import WorkbookImport
@@ -149,11 +149,11 @@ class ItineraryService:
     def update_columns(self, trip_id: UUID, actor: UUID, draft: ItineraryColumnsEdit) -> None:
         self.repository.update_columns(trip_id, actor, draft)
 
-    def change_day(self, trip_id: UUID, actor: UUID, draft: DayEdit, day_id: UUID | None = None) -> None:
-        self.repository.change_day(trip_id, actor, draft.expected_revision, draft.date, day_id)
+    def add_day(self, trip_id: UUID, actor: UUID, draft: DayEdit) -> None:
+        self.repository.add_day(trip_id, actor, draft.expected_revision, draft.date)
 
-    def delete_day(self, trip_id: UUID, actor: UUID, day_id: UUID, revision: int) -> None:
-        self.repository.delete_day(trip_id, actor, day_id, revision)
+    def save_days(self, trip_id: UUID, actor: UUID, draft: DaysEdit) -> None:
+        self.repository.save_days(trip_id, actor, draft)
 
     def create_activity(self, trip_id: UUID, day: date | UUID, draft: ActivityDraft, actor: UUID) -> Activity:
         if self.repository.get_trip(trip_id) is None:

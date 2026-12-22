@@ -1,80 +1,65 @@
-import { useState, type FormEvent } from 'react'
-import { ApiError } from '@/shared/lib/api'
-import type { TripDay } from '@/shared/lib/contracts'
+import { useState } from 'react'
+import { WorkspaceDialog } from '@/features/workspace/workspace-dialog'
+import type { DaysDraft, TripDay } from '@/shared/lib/contracts'
 import { useLanguage } from '@/shared/lib/i18n'
-import type { MessageKey } from '@/shared/lib/messages'
-import { Button } from '@/shared/ui/button'
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/shared/ui/dialog'
 import { Input } from '@/shared/ui/input'
 import { Label } from '@/shared/ui/label'
+import { formatNavigationDate } from './navigation-date'
 
-export type DayEditor = { day?: TripDay; revision: number }
-
-export function DaySettingsDialog({ editor, canDelete, close, save, remove }: {
-  editor: DayEditor & { day: TripDay }
-  canDelete: boolean
-  close: () => void
-  save: (date: string | null) => Promise<void>
-  remove: () => Promise<void>
+export function DaySettingsDialog({ days, revision, close, save }: {
+  days: TripDay[]; revision: number; close: () => void; save: (draft: DaysDraft) => Promise<void>
 }) {
-  const { t } = useLanguage()
-  const [date, setDate] = useState(editor.day.date ?? '')
-  const [pending, setPending] = useState(false)
+  const { t, locale } = useLanguage()
+  const [dates, setDates] = useState(() => Object.fromEntries(days.map(day => [day.id, day.date ?? ''])))
+  const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set())
   const [confirming, setConfirming] = useState(false)
-  const [error, setError] = useState<MessageKey>()
-  const stale = error === 'staleActivity'
+  const kept = days.filter(day => !removed.has(day.id))
 
-  async function perform(action: () => Promise<void>) {
-    if (pending || stale) return
-    setPending(true)
-    setError(undefined)
-    try {
-      await action()
-      close()
-    } catch (error) {
-      setError(error instanceof ApiError && error.status === 409 ? 'staleActivity'
-        : error instanceof ApiError && error.status === 422 ? 'invalidDay' : 'saveError')
-      setPending(false)
-    }
+  function back() {
+    setConfirming(false)
+    requestAnimationFrame(() => document.getElementById('remove-day-' + [...removed][0])?.focus())
   }
 
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (!confirming) void perform(() => save(date || null))
-  }
-
-  return <Dialog open onOpenChange={open => { if (!open && !pending) close() }}>
-    <DialogContent mobileSheet overlayClassName="bg-foreground/35 backdrop-blur-[2px]"
-      className="max-h-[94dvh] overflow-y-auto overscroll-contain bg-card sm:max-w-[460px]" showCloseButton={!pending}
-      closeLabel={t('close')}
-      onEscapeKeyDown={event => { if (pending) event.preventDefault() }}
-      onPointerDownOutside={event => { if (pending) event.preventDefault() }}>
-      <DialogHeader className="pr-11 text-left">
-        <DialogTitle className="font-serif text-2xl font-normal">{t('daySettings')}</DialogTitle>
-        <DialogDescription>{t('dayDateHint')}</DialogDescription>
-      </DialogHeader>
-      <form className="grid gap-4" onSubmit={submit}>
-        <div className="grid gap-2">
-          <Label htmlFor="itinerary-day-date">{t('dayDate')}</Label>
-          <div className="flex flex-wrap gap-2">
-            <Input id="itinerary-day-date" className="min-w-0 flex-1" type="date" min="0001-01-01" max="9999-12-31"
-              value={date} onChange={event => setDate(event.target.value)} disabled={pending || confirming || stale} />
-            {date && <Button type="button" variant="outline" disabled={pending || confirming || stale}
-              onClick={() => setDate('')}>{t('clearDate')}</Button>}
-          </div>
-        </div>
-        {error && <p role="alert" className="text-sm text-destructive">{t(error)}</p>}
-        {confirming && <p role="status" className="text-sm text-destructive">{t('deleteDayWarning')}</p>}
-        <DialogFooter className="flex-row flex-wrap justify-end [&>button]:min-h-11">
-          {canDelete && <Button type="button" variant={confirming ? 'destructive' : 'outline'}
-            disabled={pending || stale}
-            onClick={() => confirming ? void perform(remove) : setConfirming(true)}>
-            {t(confirming ? 'confirmDelete' : 'deleteDay')}
-          </Button>}
-          <DialogClose asChild><Button type="button" variant="outline" disabled={pending}>{t('cancel')}</Button></DialogClose>
-          {!confirming && <Button type="submit" disabled={pending || stale}>{t(pending ? 'saving' : 'saveDay')}</Button>}
-        </DialogFooter>
-      </form>
-    </DialogContent>
-  </Dialog>
+  return <WorkspaceDialog title="daySettings" description="daySettingsHint" layout="compact" contentClassName="max-sm:pb-[max(1.25rem,env(safe-area-inset-bottom))]" invalidMessage="invalidDay"
+    submitLabel={confirming ? 'confirmDelete' : 'sectionSave'} destructive={confirming} disabled={!kept.length}
+    close={close} back={confirming ? back : undefined}
+    beforeSave={() => {
+      if (!removed.size || confirming) return true
+      setConfirming(true)
+      return false
+    }}
+    save={() => save({
+      days: kept.map(day => ({ id: day.id, date: dates[day.id] || null })),
+      removedDayIds: [...removed], confirm: removed.size > 0, expectedRevision: revision,
+    })}>
+    {confirming ? <div role="status" className="grid gap-2 text-sm">
+      <p className="text-destructive">{t('removeDaysWarning')}</p>
+      <ul className="grid gap-1 font-semibold">
+        {days.map((day, index) => removed.has(day.id) && <li key={day.id}>
+          {t('day')} {index + 1} · {day.date ? formatNavigationDate(day.date, locale) : t('noDate')} ·{' '}
+          {t(day.activities.length === 1 ? 'dayActivityOne' : 'dayActivityMany').replace('{count}', String(day.activities.length))}
+        </li>)}
+      </ul>
+    </div> : <div>{days.map((day, index) => <div key={day.id} className="grid">
+      <Label className="mb-1.5 text-xs font-semibold text-muted-foreground" htmlFor={'day-date-' + day.id}>
+        {t('day')} {index + 1}
+      </Label>
+      <Input id={'day-date-' + day.id} className="h-[41px] border-input" type="date" min="0001-01-01" max="9999-12-31"
+        value={dates[day.id]} onChange={event => setDates(current => ({ ...current, [day.id]: event.target.value }))} />
+      <label className="flex min-h-10 items-center gap-2.5 pl-1 text-xs max-sm:text-[13px]">
+        <input id={'remove-day-' + day.id} type="checkbox" className="size-[13px] shrink-0 accent-primary" checked={removed.has(day.id)}
+          onChange={event => {
+            const marked = event.target.checked
+            setRemoved(current => {
+              const next = new Set(current)
+              if (marked) next.add(day.id)
+              else next.delete(day.id)
+              return next
+            })
+          }} />
+        {t('removeDayChoice').replace('{day}', String(index + 1))}
+      </label>
+    </div>)}</div>}
+    {!kept.length && <p role="alert" className="text-sm text-destructive">{t('keepOneDay')}</p>}
+  </WorkspaceDialog>
 }

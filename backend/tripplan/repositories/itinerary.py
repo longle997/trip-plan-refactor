@@ -8,7 +8,7 @@ from psycopg import Connection
 from psycopg.rows import DictRow
 from psycopg.types.json import Jsonb
 
-from ..models.itinerary import Activity, Day, ImportMode, ItineraryColumn, ListedTrip, ItineraryColumnsEdit, ItineraryMode, ItineraryPreferences, TripAccess, TripSummary
+from ..models.itinerary import Activity, Day, DaysEdit, ImportMode, ItineraryColumn, ListedTrip, ItineraryColumnsEdit, ItineraryMode, ItineraryPreferences, TripAccess, TripSummary
 from ..models.finance import ContributionEdit, ExpenseEdit, FundEdit
 from ..models.navigation import Member, Section
 from ..models.attachments import AttachmentError, ManualPhotoInput, PreparedAttachment, PreparedImage, WorkbookAttachmentInput
@@ -83,8 +83,8 @@ class ItineraryRepository(Protocol):
     def update_activity(self, trip_id: UUID, day: DayKey, activity: Activity, expected_revision: int, actor: UUID, *, set_day_part: bool, set_custom_values: bool) -> Activity | None: ...
     def update_preferences(self, trip_id: UUID, actor: UUID, draft: ItineraryPreferences) -> None: ...
     def update_columns(self, trip_id: UUID, actor: UUID, draft: ItineraryColumnsEdit) -> None: ...
-    def change_day(self, trip_id: UUID, actor: UUID, revision: int, value: date | None, day_id: UUID | None) -> None: ...
-    def delete_day(self, trip_id: UUID, actor: UUID, day_id: UUID, revision: int) -> None: ...
+    def add_day(self, trip_id: UUID, actor: UUID, revision: int, value: date | None) -> None: ...
+    def save_days(self, trip_id: UUID, actor: UUID, draft: DaysEdit) -> None: ...
     def delete_activity(self, trip_id: UUID, day: DayKey, activity_id: UUID, revision: int, actor: UUID) -> bool: ...
     def replace_share_digest(self, trip_id: UUID, digest: str, actor: UUID) -> None: ...
     def import_activities(
@@ -400,45 +400,44 @@ class PostgresItineraryRepository:
             self._lock_revision(conn, trip_id, actor, draft.expected_revision)
             replace_columns(conn, trip_id, draft)
 
-    def change_day(
-        self, trip_id: UUID, actor: UUID, revision: int, value: date | None, day_id: UUID | None,
-    ) -> None:
+    def add_day(self, trip_id: UUID, actor: UUID, revision: int, value: date | None) -> None:
         with self.db.connect() as conn:
             self._lock_revision(conn, trip_id, actor, revision)
-            if day_id is not None:
-                self._resolve_day(conn, trip_id, day_id)
-            if value is not None:
-                exists = conn.execute(
-                    "SELECT id FROM itinerary_days WHERE trip_id = %s AND date = %s", (trip_id, value)
-                ).fetchone()
-                if exists and exists["id"] != day_id:
-                    raise InvalidDay("That date already belongs to another trip day.")
-            if day_id is None:
-                sizing = conn.execute(
-                    "SELECT count(*) AS total, coalesce(max(position), -1) + 1 AS next_position "
-                    "FROM itinerary_days WHERE trip_id = %s", (trip_id,),
-                ).fetchone()
-                if sizing["total"] >= 366:
-                    raise InvalidDay("A trip can have at most 366 itinerary days.")
-                conn.execute(
-                    "INSERT INTO itinerary_days (id, trip_id, date, position) VALUES (%s, %s, %s, %s)",
-                    (uuid4(), trip_id, value, sizing["next_position"]),
-                )
-            else:
-                conn.execute("UPDATE itinerary_days SET date = %s WHERE trip_id = %s AND id = %s",
-                             (value, trip_id, day_id))
+            if value is not None and conn.execute(
+                "SELECT 1 FROM itinerary_days WHERE trip_id = %s AND date = %s", (trip_id, value)
+            ).fetchone():
+                raise InvalidDay("That date already belongs to another trip day.")
+            sizing = conn.execute(
+                "SELECT count(*) AS total, coalesce(max(position), -1) + 1 AS next_position "
+                "FROM itinerary_days WHERE trip_id = %s", (trip_id,),
+            ).fetchone()
+            if sizing["total"] >= 366:
+                raise InvalidDay("A trip can have at most 366 itinerary days.")
+            conn.execute(
+                "INSERT INTO itinerary_days (id, trip_id, date, position) VALUES (%s, %s, %s, %s)",
+                (uuid4(), trip_id, value, sizing["next_position"]),
+            )
             self._bump(conn, trip_id)
 
-    def delete_day(self, trip_id: UUID, actor: UUID, day_id: UUID, revision: int) -> None:
+    def save_days(self, trip_id: UUID, actor: UUID, draft: DaysEdit) -> None:
         with self.db.connect() as conn:
-            self._lock_revision(conn, trip_id, actor, revision)
-            self._resolve_day(conn, trip_id, day_id)
-            total = conn.execute(
-                "SELECT count(*) AS total FROM itinerary_days WHERE trip_id = %s", (trip_id,),
-            ).fetchone()["total"]
-            if total <= 1:
-                raise InvalidDay("A trip must keep at least one itinerary day.")
-            conn.execute("DELETE FROM itinerary_days WHERE trip_id = %s AND id = %s", (trip_id, day_id))
+            self._lock_revision(conn, trip_id, actor, draft.expected_revision)
+            stored = {row["id"]: row["date"] for row in conn.execute(
+                "SELECT id, date FROM itinerary_days WHERE trip_id = %s", (trip_id,),
+            ).fetchall()}
+            if stored.keys() != {day.id for day in draft.days} | set(draft.removed_day_ids):
+                raise InvalidDay("Every itinerary day must be kept or removed.")
+            if draft.removed_day_ids:
+                conn.execute("DELETE FROM itinerary_days WHERE trip_id = %s AND id = ANY(%s)",
+                             (trip_id, draft.removed_day_ids))
+            changed = [day for day in draft.days if stored[day.id] != day.date]
+            if changed:
+                # Dates are unique per trip, so free them all before days trade dates.
+                conn.execute("UPDATE itinerary_days SET date = NULL WHERE trip_id = %s AND id = ANY(%s)",
+                             (trip_id, [day.id for day in changed]))
+                with conn.cursor() as cursor:
+                    cursor.executemany("UPDATE itinerary_days SET date = %s WHERE trip_id = %s AND id = %s",
+                                       [(day.date, trip_id, day.id) for day in changed])
             self._bump(conn, trip_id)
 
     def add_activity(self, trip_id: UUID, day: DayKey, activity: Activity, actor: UUID) -> None:

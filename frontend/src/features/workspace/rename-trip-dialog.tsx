@@ -10,7 +10,7 @@ export function RenameTripDialog({ initial, close, save }: {
 }) {
   const { t } = useLanguage()
   const [title, setTitle] = useState(initial.title)
-  return <WorkspaceDialog title="editTripName" description="editTripNameHint" hideDescription layout="single-field"
+  return <WorkspaceDialog title="editTripName" description="editTripNameHint" hideDescription layout="compact"
     submitLabel="sectionSave" disabled={!title.trim()} close={close}
     save={() => save({ ...initial, title: title.trim() })}>
     <div className="grid gap-2 max-sm:gap-1.5">

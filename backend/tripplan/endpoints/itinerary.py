@@ -7,7 +7,7 @@ from ..models.itinerary import MemberEdit, SectionsEdit
 from ..models.navigation import Member
 from ..models.collaboration import EditorChange, EditorGrant, EditorGrantRequest
 from ..models.itinerary import (
-    AccessibleTrip, Activity, ActivityDraft, ActivityEdit, ConfirmDelete, DayEdit, ItineraryColumnsEdit, ItineraryImport, ItineraryPreferences, ListedTrip, Trip, TripAccess, TripDraft,
+    AccessibleTrip, Activity, ActivityDraft, ActivityEdit, ConfirmDelete, DayEdit, DaysEdit, ItineraryColumnsEdit, ItineraryImport, ItineraryPreferences, ListedTrip, Trip, TripAccess, TripDraft,
 )
 from ..models.session import ShareLink
 from ..models.workspace import BuiltinColumnKind, CustomSectionEdit, EntryEdit
@@ -150,22 +150,16 @@ def update_settings(trip_id: UUID, body: ItineraryPreferences, service: Service,
 
 @router.post("/trips/{trip_id}/days", status_code=201)
 def add_day(trip_id: UUID, body: DayEdit, service: Service, user: SignedIn) -> AccessibleTrip:
-    service.change_day(trip_id, user.id, body)
+    service.add_day(trip_id, user.id, body)
     role, trip = service.accessible(trip_id, user.id, None)
     return describe_access(trip, role)
 
 
-@router.put("/trips/{trip_id}/days/{day_id}")
-def edit_day(trip_id: UUID, day_id: UUID, body: DayEdit, service: Service, user: SignedIn) -> AccessibleTrip:
-    service.change_day(trip_id, user.id, body, day_id)
+@router.put("/trips/{trip_id}/days")
+def save_days(trip_id: UUID, body: DaysEdit, service: Service, user: SignedIn) -> AccessibleTrip:
+    service.save_days(trip_id, user.id, body)
     role, trip = service.accessible(trip_id, user.id, None)
     return describe_access(trip, role)
-
-
-@router.delete("/trips/{trip_id}/days/{day_id}", status_code=204)
-def delete_day(trip_id: UUID, day_id: UUID, body: ConfirmDelete, service: Service, user: SignedIn) -> Response:
-    service.delete_day(trip_id, user.id, day_id, body.expected_revision)
-    return Response(status_code=204)
 
 
 @router.delete("/trips/{trip_id}/days/{day}/activities/{activity_id}", status_code=204)

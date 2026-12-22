@@ -1,4 +1,5 @@
 from unittest import TestCase
+from uuid import uuid4
 
 from fastapi.testclient import TestClient
 
@@ -21,6 +22,16 @@ class DaySettingsTests(TestCase):
     def trip(self):
         return self.client.get(self.path).raise_for_status().json()
 
+    def save_days(self, path=None, *, dates=None, removed=(), **body):
+        path = path or self.path
+        trip = self.client.get(path).raise_for_status().json()
+        days = [{"id": day["id"], "date": (dates or {}).get(day["id"], day["date"])}
+                for day in trip["days"] if day["id"] not in removed]
+        return self.client.put(path + "/days", json={
+            "days": days, "removedDayIds": list(removed), "confirm": bool(removed),
+            "expectedRevision": trip["revision"], **body,
+        })
+
     def test_add_undated_day_then_set_its_date_without_changing_its_id(self):
         before = self.trip()
         response = self.client.post(self.path + "/days", json={"date": None, "expectedRevision": before["revision"]})
@@ -29,8 +40,7 @@ class DaySettingsTests(TestCase):
         self.assertEqual(len(added["days"]), 5)
         day = added["days"][-1]
         self.assertIsNone(day["date"])
-        target = self.path + f'/days/{day["id"]}'
-        response = self.client.put(target, json={"date": "2027-02-18", "expectedRevision": added["revision"]})
+        response = self.save_days(dates={day["id"]: "2027-02-18"})
         self.assertEqual(response.status_code, 200)
         self.assertEqual(self.trip()["days"][-1]["id"], day["id"])
         self.assertEqual(self.trip()["days"][-1]["date"], "2027-02-18")
@@ -44,9 +54,7 @@ class DaySettingsTests(TestCase):
         undated = self.client.post("/api/trips", json={"title": "Undated"}).raise_for_status().json()
         path = "/api/trips/" + undated["id"]
         self.assertEqual(self.listed(undated["id"]), (None, None))
-        self.client.put(path + f'/days/{undated["days"][0]["id"]}', json={
-            "date": "2027-03-05", "expectedRevision": undated["revision"],
-        }).raise_for_status()
+        self.save_days(path, dates={undated["days"][0]["id"]: "2027-03-05"}).raise_for_status()
         self.assertEqual(self.listed(undated["id"]), ("2027-03-05", "2027-03-05"))
         self.client.post(path + "/days", json={"date": "2027-03-02", "expectedRevision": 1}).raise_for_status()
         self.assertEqual(self.listed(undated["id"]), ("2027-03-02", "2027-03-05"))
@@ -56,36 +64,70 @@ class DaySettingsTests(TestCase):
         self.assertEqual([row["title"] for row in self.client.get("/api/trips").json()],
                          ["Undated", "Four-day itinerary"])
 
-    def test_revising_date_preserves_activity_and_stale_delete_does_not_remove_it(self):
+    def test_revising_date_preserves_activity_and_stale_settings_do_not_remove_it(self):
         before = self.trip()
         day = before["days"][0]
         self.assertIn("id", day, "Every persisted itinerary day needs a stable ID.")
         # Existing date-based clients should still resolve a dated row.
         created = self.client.post(self.path + "/days/2027-02-12/activities", json={"title": "Keep after date edit"})
         self.assertEqual(created.status_code, 201)
-        current = self.trip()
-        target = self.path + f'/days/{day["id"]}'
-        self.assertEqual(self.client.request("DELETE", target, json={"expectedRevision": before["revision"],"confirm": True}).status_code, 409)
-        edited = self.client.put(target, json={"date": "2027-02-11", "expectedRevision": current["revision"]})
-        self.assertEqual(edited.status_code, 200)
+        stale = self.save_days(removed=(day["id"],), expectedRevision=before["revision"])
+        self.assertEqual(stale.status_code, 409)
+        self.assertEqual(self.save_days(dates={day["id"]: "2027-02-11"}).status_code, 200)
         after = self.trip()
         self.assertEqual(after["days"][0]["activities"][0]["id"], created.json()["id"])
         self.assertEqual(after["days"][0]["date"], "2027-02-11")
 
-    def test_day_delete_requires_confirmation_and_only_removes_target_activities(self):
+    def test_day_removal_requires_confirmation_and_only_removes_target_activities(self):
         first, second, *_ = self.trip()["days"]
         for day in (first, second):
             self.client.post(self.path + f'/days/{day["id"]}/activities', json={"title": day["date"]}).raise_for_status()
         before = self.trip()
-        day_path = self.path + f'/days/{first["id"]}'
-        payload = {"expectedRevision": before["revision"]}
-        self.assertEqual(self.client.request("DELETE", day_path, json=payload).status_code, 422)
+        self.assertEqual(self.save_days(removed=(first["id"],), confirm=False).status_code, 422)
         self.assertEqual(self.trip(), before)
-        self.assertEqual(self.client.request("DELETE", day_path, json={**payload, "confirm": True}).status_code, 204)
+        self.assertEqual(self.save_days(removed=(first["id"],)).status_code, 200)
         after = self.trip()
         self.assertEqual(len(after["days"]), 3)
         self.assertEqual(after["days"][0]["id"], second["id"])
         self.assertEqual(after["days"][0]["activities"][0]["title"], second["date"])
+
+    def test_one_save_swaps_clears_and_removes_without_moving_activities(self):
+        first, second, third, fourth = self.trip()["days"]
+        for day in (first, second, third):
+            self.client.post(self.path + f'/days/{day["id"]}/activities', json={"title": day["date"]}).raise_for_status()
+        before = self.trip()
+        response = self.save_days(removed=(fourth["id"],), dates={
+            first["id"]: second["date"], second["id"]: first["date"], third["id"]: None,
+        })
+        self.assertEqual(response.status_code, 200)
+        after = self.trip()
+        self.assertEqual(after["revision"], before["revision"] + 1)
+        self.assertEqual([day["id"] for day in after["days"]], [first["id"], second["id"], third["id"]])
+        self.assertEqual([day["date"] for day in after["days"]], [second["date"], first["date"], None])
+        self.assertEqual([day["activities"] for day in after["days"]], [day["activities"] for day in before["days"][:3]])
+        # A removed day's date is free for another day in the same save.
+        self.assertEqual(self.save_days(removed=(first["id"],), dates={third["id"]: second["date"]}).status_code, 200)
+
+    def test_rejected_day_settings_change_nothing(self):
+        before = self.trip()
+        first, second, *_ = before["days"]
+        ids = [day["id"] for day in before["days"]]
+        current = [{"id": day["id"], "date": day["date"]} for day in before["days"]]
+        for name, kwargs in (
+            ("duplicate date", {"dates": {first["id"]: second["date"]}}),
+            ("date already used", {"dates": {first["id"]: "2027-02-20", second["id"]: "2027-02-20"}}),
+            ("omitted day", {"days": current[1:]}),
+            ("unknown day", {"days": [*current, {"id": str(uuid4()), "date": None}]}),
+            ("day kept and removed", {"days": current, "removedDayIds": [first["id"]], "confirm": True}),
+            ("no day left", {"removed": tuple(ids)}),
+        ):
+            with self.subTest(name):
+                self.assertEqual(self.save_days(**kwargs).status_code, 422)
+                self.assertEqual(self.trip(), before)
+        anonymous = self.client.put(self.path + "/days", headers={"Authorization": ""}, json={
+            "days": current, "expectedRevision": before["revision"],
+        })
+        self.assertEqual(anonymous.status_code, 401)
 
     def test_confirmed_activity_delete_from_undated_day(self):
         response = self.client.post(self.path + "/days", json={"date": None, "expectedRevision": 0})

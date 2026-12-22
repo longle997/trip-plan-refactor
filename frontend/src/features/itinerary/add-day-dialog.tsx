@@ -12,7 +12,7 @@ export function AddDayDialog({ days, close, save }: {
 }) {
   const { t } = useLanguage()
   const [date, setDate] = useState(() => nextTripDate(days))
-  return <WorkspaceDialog title="addDay" description="dayDateHint" hideDescription layout="single-field"
+  return <WorkspaceDialog title="addDay" description="dayDateHint" hideDescription layout="compact"
     submitLabel="addDay" submitIcon={<Plus aria-hidden="true" />} invalidMessage="invalidDay"
     close={close} save={() => save(date || null)}>
     <div className="grid gap-2 max-sm:gap-1.5">

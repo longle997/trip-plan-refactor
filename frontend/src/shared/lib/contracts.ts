@@ -60,6 +60,13 @@ export interface TripPreferences {
   expectedRevision: number
 }
 
+export interface DaysDraft {
+  days: { id: string; date: string | null }[]
+  removedDayIds: string[]
+  confirm: boolean
+  expectedRevision: number
+}
+
 export type BuiltinSectionId = 'itinerary' | 'members' | 'lodging' | 'transport' | 'favorites' | 'expenses' | 'polls'
 export type SectionId = BuiltinSectionId | `${string}-${string}-${string}-${string}-${string}`
 export type EntryKind = 'lodging' | 'ride' | 'rental' | 'check-in' | 'food' | 'custom'

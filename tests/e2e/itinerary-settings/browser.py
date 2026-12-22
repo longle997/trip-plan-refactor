@@ -17,20 +17,20 @@ REAL_AUTH = os.getenv("TRIPPLAN_QA_REAL_AUTH") == "1"
 
 PROFILES = (
     ("desktop-en", 1280, 720, "en-US", {
-        "add": "Add day", "settings": "Day settings", "date": "Date", "save": "Save day",
+        "add": "Add day", "settings": "Day settings", "day": "Day", "save": "Save",
         "add_activity": "Add activity", "activity": "Activity title", "edit": "Edit activity",
         "save_activity": "Save activity", "delete_activity": "Delete activity", "date_missing": "No date set",
-        "delete_day": "Delete day", "delete": "Confirm deletion", "cancel": "Cancel", "all": "All days",
+        "delete_day": "Delete day 5 and its activities", "delete": "Confirm deletion", "cancel": "Cancel", "all": "All days",
         "settings_trip": "Trip settings", "save_trip": "Save settings", "clock": "By clock time", "grouped": "By time of day", "sign_in": "Sign in", "password": "Password",
         "columns": "Manage columns", "add_column": "Add column", "save_columns": "Save columns",
         "column_type": "Column type", "column_name": "Column name", "column_options": "Options, one per line",
         "remove_column": "Remove column", "move_up": "Move up",
     }),
     ("mobile-vi", 390, 844, "vi-VN", {
-        "add": "Thêm ngày", "settings": "Cài đặt ngày", "date": "Ngày", "save": "Lưu ngày",
+        "add": "Thêm ngày", "settings": "Cài đặt ngày", "day": "Ngày", "save": "Lưu",
         "add_activity": "Thêm hoạt động", "activity": "Tên hoạt động", "edit": "Sửa hoạt động",
         "save_activity": "Lưu hoạt động", "delete_activity": "Xóa hoạt động", "date_missing": "Chưa đặt ngày",
-        "delete_day": "Xóa ngày", "delete": "Xác nhận xóa", "cancel": "Hủy", "all": "Tất cả ngày",
+        "delete_day": "Xóa ngày 5 và các hoạt động trong ngày", "delete": "Xác nhận xóa", "cancel": "Hủy", "all": "Tất cả ngày",
         "settings_trip": "Cài đặt chuyến đi", "save_trip": "Lưu cài đặt", "clock": "Theo giờ", "grouped": "Theo buổi", "sign_in": "Đăng nhập", "password": "Mật khẩu",
         "columns": "Quản lý cột", "add_column": "Thêm cột", "save_columns": "Lưu cột",
         "column_type": "Loại cột", "column_name": "Tên cột", "column_options": "Mỗi lựa chọn một dòng",
@@ -124,9 +124,10 @@ def test_profile(playwright, browser, name, width, height, locale, labels):
         dialog.get_by_role("button", name=labels["add_activity"], exact=True).click()
         expect(page.get_by_text("Chợ đêm · added without date", exact=True)).to_be_visible()
 
-        open_tools()
+        if width < 500:
+            open_tools()
         button("settings").click()
-        dialog.get_by_label(labels["date"], exact=True).fill("2027-02-19")
+        dialog.get_by_label(labels["day"] + " 5", exact=True).fill("2027-02-19")
         button("save").click()
         expect(dialog).to_have_count(0)
         expect(page.get_by_text("Chợ đêm · added without date", exact=True)).to_be_visible()
@@ -155,9 +156,11 @@ def test_profile(playwright, browser, name, width, height, locale, labels):
         expect(page.get_by_text("Chợ đêm · added without date", exact=True)).to_have_count(0)
 
         # The only empty day is the added day, which remains after activity deletion.
-        last = page.locator("section").filter(has=page.get_by_role("heading", level=3)).last
-        last.get_by_role("button", name=labels["settings"], exact=False).click()
-        button("delete_day").click()
+        if width < 500:
+            open_tools()
+        button("settings").click()
+        dialog.get_by_role("checkbox", name=labels["delete_day"], exact=True).check()
+        button("save").click()
         button("delete").click()
         expect(dialog).to_have_count(0)
         assert [item["id"] for item in api.get(endpoint).json()["days"]] == [item["id"] for item in trip["days"]]
