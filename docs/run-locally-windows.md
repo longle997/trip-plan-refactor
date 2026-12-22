@@ -2,7 +2,7 @@
 
 For the branch `cursor/issue-11-add-day-rename-8f7a`. Use a throwaway Supabase project and synthetic data only. Commands are for PowerShell.
 
-**What was checked:** these steps were run on Linux from a fresh clone, against PostgreSQL 16 and a self-hosted Supabase Auth v2.199.0. They have not been run on Windows or against a hosted Supabase project.
+**What was checked (on Linux, from a fresh clone):** install, migration, the session-reader SQL, both servers, the seed script and signing in, with Python 3.12, PostgreSQL 16 and a self-hosted Supabase Auth v2.199.0 reached through the frontend's development proxy. Frontend install, tests and build also passed on Node 24. **Not checked:** Windows, a hosted Supabase project, and the Docker option.
 
 ## What you need
 
@@ -68,7 +68,7 @@ $env:TRIPPLAN_SUPABASE_PUBLIC_KEY = "sb_publishable_..."
 $env:TRIPPLAN_AUTH_SESSION_DSN = "host=<pooler host> port=5432 dbname=postgres user=tripplan_auth_reader.<ref> password=CHOOSE_A_PASSWORD sslmode=require"
 
 .\.venv\Scripts\python.exe -m tripplan.migrate up
-.\.venv\Scripts\python.exe -m uvicorn tripplan.main:create_app --factory --host 127.0.0.1 --port 8000 --no-proxy-headers
+.\.venv\Scripts\python.exe -m uvicorn tripplan.main:create_app --factory --host 127.0.0.1 --port 8000 --no-proxy-headers --no-access-log
 ```
 
 Migration should end with `TripPlan schema versions: 1, 2, ..., 17`. The variables last only for that terminal, and the API does not read `.env` files.
