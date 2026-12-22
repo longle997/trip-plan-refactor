@@ -1,6 +1,6 @@
 # Run TripPlan locally on Windows without WSL
 
-For the branch `cursor/issue-11-add-day-rename-8f7a`. Use a throwaway Supabase project and synthetic data only. Commands are for PowerShell.
+Use a throwaway Supabase project and synthetic data only. Commands are for PowerShell.
 
 **What was checked (on Linux):** migration, both servers, signing in and the seed script with PostgreSQL 16 and a self-hosted Supabase Auth v2.199.0 reached through the frontend's development proxy, plus the frontend tests and build. **Not checked:** Windows, a hosted Supabase project, and the Docker option.
 
@@ -18,7 +18,7 @@ This guide keeps TripPlan's tables in the local PostgreSQL. Don't point `TRIPPLA
 ## 1. Get the code
 
 ```powershell
-git clone --branch cursor/issue-11-add-day-rename-8f7a https://github.com/longle997/trip-plan-refactor.git
+git clone https://github.com/longle997/trip-plan-refactor.git
 cd trip-plan-refactor
 ```
 

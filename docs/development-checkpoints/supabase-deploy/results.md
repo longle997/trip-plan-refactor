@@ -1,6 +1,10 @@
 # Prepare for a new Supabase project and Vercel
 
-22 December 2026, 13:54 ICT. Code commit `f20f5b1`. Option (a) of the Supabase investigation: keep the refactor's schema, keep PKCE, smaller photo limits, no Supabase Storage. Nothing was deployed, no hosted project was contacted and nothing was pushed to `main`.
+22 December 2026, 13:54 ICT. Code commit `f20f5b1`. Option (a) of the Supabase investigation: keep the refactor's schema, keep PKCE, smaller photo limits, no Supabase Storage. Nothing was deployed and no hosted project was contacted.
+
+## Merge status
+
+22 December 2026, about 14:00 ICT: at Long Nhi's request, `main` was fast-forwarded from `673f65e` to `01a6cfb`, with no PR and no force. This carries the Add Day, rename, day settings, activity day, zero-day and local Windows guide commits as well as this work. A following docs-only commit records this and points the guides at `main`. Issue #11 stays open.
 
 ## What changed
 

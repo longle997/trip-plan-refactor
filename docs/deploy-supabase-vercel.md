@@ -1,6 +1,6 @@
 # Host TripPlan on a new Supabase project and Vercel
 
-For the branch `cursor/issue-11-add-day-rename-8f7a`. Supabase holds sign-in and the database. Vercel serves the frontend and the FastAPI backend on one address (`vercel.json`). Commands are for PowerShell.
+Supabase holds sign-in and the database. Vercel serves the frontend and the FastAPI backend on one address (`vercel.json`). Commands are for PowerShell.
 
 **Not checked:** a hosted Supabase project, custom SMTP or a real Vercel deployment. Everything was run against a local Supabase stack, `vercel build` and `vercel dev`.
 
@@ -18,7 +18,7 @@ Never put the database password, the service-role key or the secret key in Git, 
 Deploy with the CLI. Connecting the Git repository instead would redeploy on every push to the chosen branch.
 
 ```powershell
-git clone --branch cursor/issue-11-add-day-rename-8f7a https://github.com/longle997/trip-plan-refactor.git
+git clone https://github.com/longle997/trip-plan-refactor.git
 cd trip-plan-refactor
 npx.cmd vercel@latest login
 npx.cmd vercel@latest link
