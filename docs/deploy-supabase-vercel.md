@@ -109,6 +109,7 @@ Both lines must say `PASS`. A `FAIL` means a signed-out token still works; stop 
 
 - **Free plan:** the project pauses after a week without use, has no automatic backups, and allows 500 MB of database. Photos are stored in the database.
 - **Photos:** the browser shrinks large photos, to at most 3 MB for one photo or for all pictures in one workbook.
+- **Open sign-up:** anyone who finds the address can create an account and trips, and TripPlan sets no rate or storage limit. To limit it to people you add, turn off **Allow new users to sign up** under **Authentication > Sign In / Providers**.
 - **Deleting a user** in Supabase leaves that user's trips with no owner.
 - **Sign out** ends the session in that browser only.
 - **Undo:** delete the Vercel project and the Supabase project.
