@@ -14,18 +14,28 @@ Date: 22 December 2026 (Asia/Ho_Chi_Minh). Branch: `cursor/issue-11-add-day-rena
 - `POST /api/trips/{trip_id}/days` still adds one day.
 - Removed: `PUT` and `DELETE /api/trips/{trip_id}/days/{day_id}`, and the per-day settings button in the All days view. The web app was their only caller in this repository.
 
+## Trips with no days
+
+Every day can be removed, as in the original app (still confirmed, atomic and revision-checked). Activities go with their days; linked expenses stay, unlinked.
+
+- The itinerary shows "No days in the itinerary yet." with no day navigation, and Day settings is disabled.
+- The trip heading and dashboard show "No date set".
+- Add day starts with a blank date.
+- Add activity, including "Use option" from a poll, offers "Day 1". Saving creates an undated day and the activity in one revision-checked request, `POST /api/trips/{trip_id}/activities`. It is refused if the trip already has days.
+- Workbook import creates its own days.
+- `POST /api/trips/{trip_id}/itinerary-import` only fills existing dates, so it rejects every date until days are added.
+
 ## Differences from the original app
 
-- At least one day must be kept. The original allows removing every day.
 - Deleting asks for a second confirmation. The original deletes on save.
 
 ## Local verification
 
 Disposable PostgreSQL 16 and Supabase Auth v2.199.0, synthetic data.
 
-- Backend: 101 tests, 100 passed, 1 skipped (service restart, run separately with a disposable Auth token: passed).
+- Backend after the zero-day change: 105 tests, 104 passed, 1 skipped (service restart, run separately with a disposable Auth token: passed).
 - Frontend: 53 tests passed; type check and production build passed.
-- Python browser scripts: all 20 test scripts passed, including the new `tests/e2e/itinerary-settings/day-settings.py`. `tests/e2e/four-day.mjs` was not run; it targets the old demo sign-in.
+- Python browser scripts: all 22 test scripts passed, including `itinerary-settings/day-settings.py`, `activity-day.py` and `zero-days.py`. `tests/e2e/four-day.mjs` was not run; it targets the old demo sign-in.
 - Desktop 1280 × 720 and emulated mobile 390 × 844 compared with Figma frames 3:4134 and 3:8837.
 
 ## Known differences and remaining work
@@ -34,7 +44,8 @@ Disposable PostgreSQL 16 and Supabase Auth v2.199.0, synthetic data.
 - The mobile description wraps to three lines where Figma shows two, so the sheet is slightly taller.
 - The confirmation step has no Figma frame.
 - Not run: real devices, the full four-day integration and the 106-state audit.
-- Next: the activity day selector (D23/D24/M23/M24).
+- Work stops after the activity day selector and zero-day support. The remaining audit mismatches and final acceptance are not started.
+- Seen once, not reproduced or compared with the original: a signed-in full load of the dashboard briefly showed the signed-out landing page.
 
 ## Merge and deployment
 

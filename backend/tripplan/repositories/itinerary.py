@@ -85,6 +85,7 @@ class ItineraryRepository(Protocol):
     def update_columns(self, trip_id: UUID, actor: UUID, draft: ItineraryColumnsEdit) -> None: ...
     def add_day(self, trip_id: UUID, actor: UUID, revision: int, value: date | None) -> None: ...
     def save_days(self, trip_id: UUID, actor: UUID, draft: DaysEdit) -> None: ...
+    def add_first_activity(self, trip_id: UUID, actor: UUID, revision: int, activity: Activity) -> None: ...
     def delete_activity(self, trip_id: UUID, day: DayKey, activity_id: UUID, revision: int, actor: UUID) -> bool: ...
     def replace_share_digest(self, trip_id: UUID, digest: str, actor: UUID) -> None: ...
     def import_activities(
@@ -446,6 +447,20 @@ class PostgresItineraryRepository:
             if activity.custom_values:
                 activity.custom_values = check_values(load_columns(conn, trip_id), activity.custom_values)
             self._insert_activity(conn, trip_id, self._resolve_day(conn, trip_id, day), activity)
+            self._bump(conn, trip_id)
+
+    def add_first_activity(self, trip_id: UUID, actor: UUID, revision: int, activity: Activity) -> None:
+        with self.db.connect() as conn:
+            self._lock_revision(conn, trip_id, actor, revision)
+            if conn.execute("SELECT 1 FROM itinerary_days WHERE trip_id = %s", (trip_id,)).fetchone():
+                raise InvalidDay("Choose one of the trip's days for this activity.")
+            if activity.custom_values:
+                activity.custom_values = check_values(load_columns(conn, trip_id), activity.custom_values)
+            day_id = uuid4()
+            conn.execute(
+                "INSERT INTO itinerary_days (id, trip_id, date, position) VALUES (%s, %s, NULL, 0)", (day_id, trip_id),
+            )
+            self._insert_activity(conn, trip_id, day_id, activity)
             self._bump(conn, trip_id)
 
     def update_activity(

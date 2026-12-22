@@ -12,14 +12,14 @@ PROFILES = (
     ("desktop-en", 1280, 720, "en-US", {
         "settings": "Day settings", "tools": "Itinerary tools", "day": "Day", "remove": "Delete day {} and its activities",
         "save": "Save", "cancel": "Cancel", "back": "Back", "confirm": "Confirm deletion",
-        "duplicate": "Use an unused date and keep between 1 and 366 itinerary days.", "keep": "Keep at least one day.",
+        "duplicate": "Use an unused date and keep between 1 and 366 itinerary days.",
         "stale": "This trip changed. Close and refresh before editing again.", "sign_in": "Sign in", "password": "Password",
     }),
     ("mobile-vi", 390, 844, "vi-VN", {
         "settings": "Cài đặt ngày", "tools": "Công cụ lịch trình", "day": "Ngày",
         "remove": "Xóa ngày {} và các hoạt động trong ngày",
         "save": "Lưu", "cancel": "Hủy", "back": "Quay lại", "confirm": "Xác nhận xóa",
-        "duplicate": "Chọn ngày chưa dùng và giữ lịch trình từ 1 đến 366 ngày.", "keep": "Giữ lại ít nhất một ngày.",
+        "duplicate": "Chọn ngày chưa dùng và giữ lịch trình từ 1 đến 366 ngày.",
         "stale": "Chuyến đi đã thay đổi. Hãy đóng và tải lại trước khi chỉnh sửa.", "sign_in": "Đăng nhập", "password": "Mật khẩu",
     }),
 )
@@ -81,13 +81,6 @@ def test_profile(playwright, browser, name, width, height, locale, labels):
         expect(opener).to_be_focused()
 
         open_settings()
-        for number in range(1, 5):
-            remove(number).check()
-        expect(dialog.get_by_role("alert")).to_have_text(labels["keep"])
-        expect(button("save")).to_be_disabled()
-        button("cancel").click()
-
-        open_settings()
         date(1).fill(before["days"][1]["date"])
         date(2).fill(before["days"][0]["date"])
         date(3).fill("")
@@ -124,7 +117,7 @@ def test_profile(playwright, browser, name, width, height, locale, labels):
         page.keyboard.press("Escape")
         expect(dialog).to_have_count(0)
         assert not errors, errors
-        print(f"PASS {name}: prefilled days, duplicate and last-day guards, confirmed removal, swapped dates, stable ids, stale save")
+        print(f"PASS {name}: prefilled days, duplicate guard, confirmed removal, swapped dates, stable ids, stale save")
     finally:
         if REAL_AUTH and api is not None:
             api.dispose()

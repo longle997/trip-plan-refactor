@@ -109,6 +109,8 @@ export function ActivityDialog({ editor, days, close, onSave, onDelete, columns 
             <select id="activity-date" name="dayId" defaultValue={editor.dayId} disabled={pending}
               className={cn('w-full border px-3 text-base focus-visible:ring-2 focus-visible:ring-ring sm:text-sm', field)}>
               {days.map((day, index) => <option key={day.id} value={day.id}>{dayLabel(day, index)}</option>)}
+              {/* A trip without days gets an undated first day when this activity is saved. */}
+              {!days.length && <option value="">{t('day')} 1</option>}
             </select>
           </div>
           <div className="grid gap-1.5">

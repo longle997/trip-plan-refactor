@@ -2,7 +2,7 @@ from datetime import date
 from uuid import UUID, uuid4
 
 from ..models.finance import ContributionEdit, ExpenseEdit, FundEdit
-from ..models.itinerary import Activity, ActivityDraft, ActivityEdit, DayEdit, DaysEdit, ItineraryColumnsEdit, ItineraryImport, ItineraryPreferences, ListedTrip, Trip, TripAccess, TripDraft, TripSummary
+from ..models.itinerary import Activity, ActivityDraft, ActivityEdit, DayEdit, DaysEdit, FirstActivity, ItineraryColumnsEdit, ItineraryImport, ItineraryPreferences, ListedTrip, Trip, TripAccess, TripDraft, TripSummary
 from ..models.itinerary import MemberEdit, SectionsEdit
 from ..models.navigation import Member
 from ..models.workbook import WorkbookImport
@@ -154,6 +154,10 @@ class ItineraryService:
 
     def save_days(self, trip_id: UUID, actor: UUID, draft: DaysEdit) -> None:
         self.repository.save_days(trip_id, actor, draft)
+
+    def create_first_activity(self, trip_id: UUID, draft: FirstActivity, actor: UUID) -> None:
+        activity = Activity(id=uuid4(), **draft.model_dump(exclude={"expected_revision"}))
+        self.repository.add_first_activity(trip_id, actor, draft.expected_revision, activity)
 
     def create_activity(self, trip_id: UUID, day: date | UUID, draft: ActivityDraft, actor: UUID) -> Activity:
         if self.repository.get_trip(trip_id) is None:

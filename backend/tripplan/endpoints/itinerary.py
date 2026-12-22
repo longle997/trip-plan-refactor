@@ -7,7 +7,7 @@ from ..models.itinerary import MemberEdit, SectionsEdit
 from ..models.navigation import Member
 from ..models.collaboration import EditorChange, EditorGrant, EditorGrantRequest
 from ..models.itinerary import (
-    AccessibleTrip, Activity, ActivityDraft, ActivityEdit, ConfirmDelete, DayEdit, DaysEdit, ItineraryColumnsEdit, ItineraryImport, ItineraryPreferences, ListedTrip, Trip, TripAccess, TripDraft,
+    AccessibleTrip, Activity, ActivityDraft, ActivityEdit, ConfirmDelete, DayEdit, DaysEdit, FirstActivity, ItineraryColumnsEdit, ItineraryImport, ItineraryPreferences, ListedTrip, Trip, TripAccess, TripDraft,
 )
 from ..models.session import ShareLink
 from ..models.workspace import BuiltinColumnKind, CustomSectionEdit, EntryEdit
@@ -158,6 +158,13 @@ def add_day(trip_id: UUID, body: DayEdit, service: Service, user: SignedIn) -> A
 @router.put("/trips/{trip_id}/days")
 def save_days(trip_id: UUID, body: DaysEdit, service: Service, user: SignedIn) -> AccessibleTrip:
     service.save_days(trip_id, user.id, body)
+    role, trip = service.accessible(trip_id, user.id, None)
+    return describe_access(trip, role)
+
+
+@router.post("/trips/{trip_id}/activities", status_code=201)
+def create_first_activity(trip_id: UUID, body: FirstActivity, service: Service, user: SignedIn) -> AccessibleTrip:
+    service.create_first_activity(trip_id, body, user.id)
     role, trip = service.accessible(trip_id, user.id, None)
     return describe_access(trip, role)
 

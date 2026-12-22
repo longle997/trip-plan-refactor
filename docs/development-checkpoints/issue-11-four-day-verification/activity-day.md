@@ -21,9 +21,9 @@ The activity form showed the day as read-only text, and Edit activity carried an
 
 ## Local verification
 
-- Backend: 102 tests, 101 passed, 1 skipped (service restart).
+- Backend: 102 tests, 101 passed, 1 skipped (service restart) at this slice.
 - Frontend: 53 tests passed; type check and production build passed.
-- Browser scripts `itinerary-settings/activity-day.py`, `itinerary-settings/browser.py` and `itinerary-controls/row-actions.py` passed at 1280 × 720 and 390 × 844. The full suite is run after the zero-day slice.
+- Browser scripts `itinerary-settings/activity-day.py`, `itinerary-settings/browser.py` and `itinerary-controls/row-actions.py` passed at 1280 × 720 and 390 × 844. The full suite (all 22 scripts) passed after the zero-day slice.
 - Compared with Figma frames 3:3438, 3:3674, 3:8300 and 3:8483.
 
 ## Merge and deployment

@@ -119,7 +119,7 @@ class DaySettingsTests(TestCase):
             ("omitted day", {"days": current[1:]}),
             ("unknown day", {"days": [*current, {"id": str(uuid4()), "date": None}]}),
             ("day kept and removed", {"days": current, "removedDayIds": [first["id"]], "confirm": True}),
-            ("no day left", {"removed": tuple(ids)}),
+            ("removal without confirmation", {"removed": tuple(ids), "confirm": False}),
         ):
             with self.subTest(name):
                 self.assertEqual(self.save_days(**kwargs).status_code, 422)
@@ -128,6 +128,54 @@ class DaySettingsTests(TestCase):
             "days": current, "expectedRevision": before["revision"],
         })
         self.assertEqual(anonymous.status_code, 401)
+
+    def test_every_day_can_be_removed_after_confirmation(self):
+        day = self.trip()["days"][0]["id"]
+        self.client.post(self.path + f"/days/{day}/activities", json={"title": "Lunch"}).raise_for_status()
+        before = self.trip()
+        ids = tuple(item["id"] for item in before["days"])
+        self.assertEqual(self.save_days(removed=ids, expectedRevision=before["revision"] - 1).status_code, 409)
+        self.assertEqual(self.trip(), before)
+        self.save_days(removed=ids).raise_for_status()
+        after = self.trip()
+        self.assertEqual((after["days"], after["startDate"], after["endDate"]), ([], None, None))
+        self.assertEqual(after["revision"], before["revision"] + 1)
+        self.assertEqual(self.listed(after["id"]), (None, None))
+        self.client.post(self.path + "/days", json={"date": None, "expectedRevision": after["revision"]}).raise_for_status()
+        self.assertEqual([(item["date"], item["activities"]) for item in self.trip()["days"]], [(None, [])])
+
+    def test_removing_every_day_keeps_linked_expenses_without_the_link(self):
+        day = self.trip()["days"][0]["id"]
+        activity = self.client.post(self.path + f"/days/{day}/activities", json={"title": "Lunch"}).raise_for_status().json()
+        member = self.client.post(self.path + "/members", json={
+            "name": "An", "phone": "0999999999", "expectedRevision": self.trip()["revision"],
+        }).raise_for_status().json()
+        self.client.post(self.path + "/expenses", json={
+            "title": "Lunch bill", "amount": "10", "date": "2027-02-12", "payerId": member["id"], "splitMode": "all",
+            "participantIds": [], "activityId": activity["id"], "expectedRevision": self.trip()["revision"],
+        }).raise_for_status()
+        self.save_days(removed=tuple(item["id"] for item in self.trip()["days"])).raise_for_status()
+        expense, = self.trip()["finance"]["expenses"]
+        self.assertEqual((expense["title"], expense["activityId"]), ("Lunch bill", None))
+
+    def test_first_activity_of_a_trip_without_days_creates_an_undated_day(self):
+        endpoint = self.path + "/activities"
+        revision = self.trip()["revision"]
+        refused = self.client.post(endpoint, json={"title": "Has days already", "expectedRevision": revision})
+        self.assertEqual(refused.status_code, 422)
+        self.save_days(removed=tuple(item["id"] for item in self.trip()["days"])).raise_for_status()
+        before = self.trip()
+        body = {"title": "Arrive", "time": "09:00", "expectedRevision": before["revision"]}
+        self.assertEqual(self.client.post(endpoint, headers={"Authorization": ""}, json=body).status_code, 401)
+        self.assertEqual(self.client.post(endpoint, json={**body, "expectedRevision": revision}).status_code, 409)
+        self.assertEqual(self.client.post(endpoint, json={**body, "title": ""}).status_code, 422)
+        self.assertEqual(self.trip(), before)
+        created = self.client.post(endpoint, json=body)
+        self.assertEqual(created.status_code, 201, created.text)
+        after = self.trip()
+        self.assertEqual(after["revision"], before["revision"] + 1)
+        self.assertEqual([(item["date"], [a["title"] for a in item["activities"]]) for item in after["days"]],
+                         [(None, ["Arrive"])])
 
     def test_editing_an_activity_can_move_it_to_another_day(self):
         first, second = self.trip()["days"][:2]

@@ -39,6 +39,8 @@ export function DayNavigation({ days, selectedDayId, onSelect }: DayNavigationPr
   const dateLabel = (day: TripDay) => day.date ? formatNavigationDate(day.date, locale) : t('noDate')
   const dayLabel = (index: number) => t('day') + ' ' + (index + 1)
 
+  if (!days.length) return null
+
   return <>
     <div role="group" aria-label={t('itineraryDays')} className="grid h-14 min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-2.5 lg:hidden">
       <Button variant={all ? 'default' : 'outline'} aria-pressed={all}
@@ -70,7 +72,7 @@ export function DayNavigation({ days, selectedDayId, onSelect }: DayNavigationPr
       </Button>
       <div className="ml-1 border-l border-border-subtle pl-2.5">
         <Button type="button" variant="outline" className="h-11 border-border-subtle px-2.5 text-xs font-semibold"
-          disabled={!days.length} onClick={() => onSelect(all ? days[0].id : null)}>
+          onClick={() => onSelect(all ? days[0].id : null)}>
           <CalendarDays aria-hidden="true" />{all ? t('firstDay') : t('allDays')}
         </Button>
       </div>

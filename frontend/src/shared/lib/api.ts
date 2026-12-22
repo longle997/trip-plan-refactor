@@ -213,6 +213,11 @@ export const tripApi = {
       method: 'POST', body: JSON.stringify(payload),
     })
   },
+  addFirstActivity(tripId: string, draft: ActivityDraft, expectedRevision: number) {
+    return request<Trip>('/trips/' + encodeURIComponent(tripId) + '/activities', {
+      method: 'POST', body: JSON.stringify({ ...draft, expectedRevision }),
+    })
+  },
   saveActivity(tripId: string, dayId: string, draft: ActivityDraft, edit?: { id: string; expectedRevision: number; dayId?: string }) {
     return request<Activity>(activityPath(tripId, dayId) + (edit ? '/' + encodeURIComponent(edit.id) : ''), {
       method: edit ? 'PUT' : 'POST',

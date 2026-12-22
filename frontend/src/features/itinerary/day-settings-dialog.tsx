@@ -21,7 +21,7 @@ export function DaySettingsDialog({ days, revision, close, save }: {
   }
 
   return <WorkspaceDialog title="daySettings" description="daySettingsHint" layout="compact" contentClassName="max-sm:pb-[max(1.25rem,env(safe-area-inset-bottom))]" invalidMessage="invalidDay"
-    submitLabel={confirming ? 'confirmDelete' : 'sectionSave'} destructive={confirming} disabled={!kept.length}
+    submitLabel={confirming ? 'confirmDelete' : 'sectionSave'} destructive={confirming}
     close={close} back={confirming ? back : undefined}
     beforeSave={() => {
       if (!removed.size || confirming) return true
@@ -60,6 +60,5 @@ export function DaySettingsDialog({ days, revision, close, save }: {
         {t('removeDayChoice').replace('{day}', String(index + 1))}
       </label>
     </div>)}</div>}
-    {!kept.length && <p role="alert" className="text-sm text-destructive">{t('keepOneDay')}</p>}
   </WorkspaceDialog>
 }

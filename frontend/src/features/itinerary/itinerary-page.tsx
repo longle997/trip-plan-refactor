@@ -37,7 +37,7 @@ import { SectionPanel, type SectionEntryPrefill } from '@/features/trip-sections
 function Workspace({ trip, viewKey, save, addDay, saveDays, deleteActivity, saveSettings, saveColumns, onImported, saveMember, deleteMember, saveSections }: {
   trip: Trip
   viewKey?: string
-  save: (editor: ActivityEditor, draft: ActivityDraft, dayId: string) => Promise<void>
+  save: (editor: ActivityEditor, draft: ActivityDraft, dayId: string) => Promise<string | undefined>
   addDay: (date: string | null, expectedRevision: number) => Promise<Trip>
   saveDays: (draft: DaysDraft) => Promise<void>
   deleteActivity: (editor: ActivityEditor) => Promise<void>
@@ -96,10 +96,9 @@ function Workspace({ trip, viewKey, save, addDay, saveDays, deleteActivity, save
     if (!canEdit || !trip.sections.some(section => section.id === target.section && section.visible)) return
     if (target.section === 'itinerary') {
       const day = trip.days[0]
-      if (!day) return
       editorTrigger.current = null
-      setSelected(day.id)
-      setEditor({ dayId: day.id, revision: trip.revision, prefillTitle: name })
+      setSelected(day?.id ?? null)
+      setEditor({ dayId: day?.id ?? '', revision: trip.revision, prefillTitle: name })
     } else {
       setSectionPrefill({ ...target, name })
     }
@@ -120,7 +119,7 @@ function Workspace({ trip, viewKey, save, addDay, saveDays, deleteActivity, save
   function closeDayEditor() {
     const trigger = editorTrigger.current
     setDayEditor(undefined)
-    requestAnimationFrame(() => (trigger?.isConnected ? trigger : addDayTrigger.current)?.focus())
+    requestAnimationFrame(() => (trigger?.isConnected && !trigger.disabled ? trigger : addDayTrigger.current)?.focus())
   }
 
   function openColumns(trigger: HTMLButtonElement, focusColumn?: string) {
@@ -202,12 +201,12 @@ function Workspace({ trip, viewKey, save, addDay, saveDays, deleteActivity, save
                 <ChevronDown aria-hidden="true" className={cn(toolsOpen && 'rotate-180')} />
               </Button>}
               {canEdit && <WorkspaceActionBar className="justify-end md:ml-auto">
-                <Button variant="outline" className="hidden border-border-subtle bg-card md:inline-flex"
+                <Button variant="outline" className="hidden border-border-subtle bg-card md:inline-flex" disabled={!trip.days.length}
                   onClick={event => openDayEditor('settings', event.currentTarget)}>{t('daySettings')}</Button>
                 <Button ref={addDayTrigger} variant="outline" className="min-h-11 flex-1 border-border-subtle bg-card text-xs md:min-h-0 md:flex-none md:text-sm" disabled={trip.days.length >= 366}
                   onClick={event => openDayEditor('add', event.currentTarget)}><Plus aria-hidden="true" />{t('addDay')}</Button>
-                {activityDay && <Button ref={addActivityTrigger} className="min-h-11 flex-1 text-xs md:min-h-0 md:flex-none md:text-sm"
-                  onClick={event => openEditor({ dayId: activityDay.id }, event.currentTarget)}><Plus aria-hidden="true" />{t('addActivity')}</Button>}
+                <Button ref={addActivityTrigger} className="min-h-11 flex-1 text-xs md:min-h-0 md:flex-none md:text-sm"
+                  onClick={event => openEditor({ dayId: activityDay?.id ?? '' }, event.currentTarget)}><Plus aria-hidden="true" />{t('addActivity')}</Button>
               </WorkspaceActionBar>}
             </div>
             <div className="mt-4 grid min-w-0 gap-2 xl:flex xl:flex-wrap xl:items-center">
@@ -240,10 +239,11 @@ function Workspace({ trip, viewKey, save, addDay, saveDays, deleteActivity, save
               <Button variant="outline" className="min-h-11 border-border-subtle bg-card xl:hidden" onClick={event => openColumns(event.currentTarget)}>
                 <Columns3 aria-hidden="true" />{t('manageColumns')}
               </Button>
-              <Button variant="outline" className="min-h-11 border-border-subtle bg-card md:hidden"
+              <Button variant="outline" className="min-h-11 border-border-subtle bg-card md:hidden" disabled={!trip.days.length}
                 onClick={event => openDayEditor('settings', event.currentTarget)}><Settings2 aria-hidden="true" />{t('daySettings')}</Button>
               <ExcelImportDialog tripId={trip.id} revision={trip.revision} onImported={onImported} />
             </div>}
+            {!trip.days.length && <p className="rounded-lg border border-dashed border-border px-4 py-6 text-sm text-muted-foreground">{t('noDays')}</p>}
             {displayDays.map(day => <DayPlan key={day.id} day={day} columns={trip.columns}
               editColumn={canEdit ? (id, trigger) => openColumns(trigger, id) : undefined}
               number={!currentDay ? trip.days.indexOf(day) + 1 : undefined} order={order}
@@ -264,7 +264,10 @@ function Workspace({ trip, viewKey, save, addDay, saveDays, deleteActivity, save
       save={sections => saveSections(sections, sectionEditor.trip.revision)} />}
     {canEdit && sectionEditor?.mode === 'reorder' && <ReorderSectionsDialog trip={sectionEditor.trip}
       close={closeSections} save={sections => saveSections(sections, sectionEditor.trip.revision)} />}
-    {active === 'itinerary' && canEdit && editor && <ActivityDialog editor={editor} days={trip.days} columns={trip.columns} close={closeEditor} onSave={(draft, dayId) => save(editor, draft, dayId)}
+    {active === 'itinerary' && canEdit && editor && <ActivityDialog editor={editor} days={trip.days} columns={trip.columns} close={closeEditor} onSave={async (draft, dayId) => {
+      const createdDay = await save(editor, draft, dayId)
+      if (createdDay) setSelected(createdDay)
+    }}
       onDelete={editor.deleteOnly ? () => deleteActivity(editor) : undefined} />}
     {canEdit && columnsEditor && <ColumnsDialog editor={columnsEditor} close={closeColumns} save={saveColumns} />}
     {canEdit && preferences && <TripSettingsDialog initial={preferences} close={closePreferences}
@@ -322,6 +325,12 @@ function ItineraryResource({ id, viewKey, signedIn, sessionLoading }: {
 
   async function save(editor: ActivityEditor, draft: ActivityDraft, dayId: string) {
     if (editor.activity && editor.revision === undefined) throw new Error('Missing activity revision')
+    if (!dayId) {
+      if (editor.revision === undefined) throw new Error('Missing activity revision')
+      const updated = await tripApi.addFirstActivity(id, draft, editor.revision)
+      accept(updated)
+      return updated.days[0]?.id
+    }
     const edit = editor.activity && editor.revision !== undefined
       ? { id: editor.activity.id, expectedRevision: editor.revision, dayId } : undefined
     const activity = await tripApi.saveActivity(id, edit ? editor.dayId : dayId, draft, edit)

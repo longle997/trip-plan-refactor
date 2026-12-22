@@ -100,7 +100,7 @@ class ScheduledDay(RequestModel):
 
 
 class DaysEdit(RevisionCheck):
-    days: list[ScheduledDay] = Field(min_length=1, max_length=366)
+    days: list[ScheduledDay] = Field(max_length=366)
     removed_day_ids: list[UUID] = Field(default_factory=list, max_length=366, alias="removedDayIds")
     confirm: bool = False
 
@@ -122,6 +122,10 @@ class ConfirmDelete(RevisionCheck):
 class ActivityEdit(ActivityDraft):
     expected_revision: Revision = Field(alias="expectedRevision")
     day_id: UUID | None = Field(default=None, alias="dayId")
+
+
+class FirstActivity(ActivityDraft):
+    expected_revision: Revision = Field(alias="expectedRevision")
 
 
 class Activity(ActivityDraft):

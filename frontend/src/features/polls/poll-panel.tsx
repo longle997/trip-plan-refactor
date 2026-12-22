@@ -22,7 +22,6 @@ export function PollPanel({ trip, updated, useOption }: {
   function canUse(category: PollCategory) {
     const target = optionEntryTarget[category]
     return canEdit && trip.sections.some(section => section.id === target.section && section.visible)
-      && (target.section !== 'itinerary' || trip.days.length > 0)
   }
   function open(state: PollDialogState, button: HTMLButtonElement) {
     trigger.current = button

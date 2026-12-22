@@ -21,4 +21,6 @@ For an actual Auth regression, use the same disposable loopback GoTrue, local SM
 
 `activity-day.py` uses the same setup. It checks adding to another day, moving an activity from the edit form, a stale move, and deleting from the custom-column grid.
 
-`day-settings.py` uses the same setup. It checks the multi-day save: prefilled dates, a duplicate date, keeping at least one day, the deletion confirmation (including a double click), swapped and cleared dates with unchanged day IDs and activities, and a stale save.
+`zero-days.py` uses the same setup. It removes every day, checks the empty itinerary and dashboard, and adds back a day, a first activity and a poll option.
+
+`day-settings.py` uses the same setup. It checks the multi-day save: prefilled dates, a duplicate date, the deletion confirmation (including a double click), swapped and cleared dates with unchanged day IDs and activities, and a stale save.
