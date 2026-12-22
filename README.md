@@ -18,6 +18,8 @@ Keep the local app on loopback and use synthetic data.
 
 ## Run locally
 
+On Windows without WSL, follow [docs/run-locally-windows.md](docs/run-locally-windows.md).
+
 Set up disposable PostgreSQL and Supabase Auth using the [backend README](backend/README.md), then open two terminals:
 
 ```sh
