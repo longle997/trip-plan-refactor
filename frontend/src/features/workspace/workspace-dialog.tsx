@@ -9,20 +9,22 @@ export function WorkspaceDialog({ title, description, submitLabel = 'saveSetting
   title: MessageKey; description: MessageKey; submitLabel?: MessageKey; close: () => void
   save: () => Promise<void>; destructive?: boolean; disabled?: boolean; children?: ReactNode
   hideDescription?: boolean; submitIcon?: ReactNode
-  saveAlternative?: (value: string) => Promise<void>; layout?: "add-section" | "focused"; invalidMessage?: MessageKey
+  saveAlternative?: (value: string) => Promise<void>; layout?: "add-section" | "focused" | "single-field"; invalidMessage?: MessageKey
 }) {
   const { t } = useLanguage()
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<MessageKey>()
   const rejected = error === 'staleWorkspace' || error === 'workspacePermission'
+  const single = layout === 'single-field'
+  const focused = layout === 'focused' || single
 
   return <Dialog open onOpenChange={open => { if (!open && !pending) close() }}>
-    <DialogContent mobileSheet overlayClassName={'bg-foreground/35 ' + (layout === 'add-section' ? '' : layout === 'focused' ? 'max-sm:backdrop-blur-[2px]' : 'backdrop-blur-[2px]')}
-      className={'max-h-[94dvh] overflow-y-auto overscroll-contain bg-card sm:max-w-[460px]' + (layout ? ' border-input rounded-xl' : '') + (layout === 'add-section' ? ' gap-0 [&>[data-slot=dialog-close]]:top-3 sm:[&>[data-slot=dialog-close]]:top-6 sm:[&>[data-slot=dialog-close]]:right-6 sm:[&>[data-slot=dialog-close]]:size-8' : layout === 'focused' ? ' max-sm:pb-[max(2.125rem,env(safe-area-inset-bottom))]' : '')} closeLabel={t('close')} showCloseButton={!pending}
+    <DialogContent mobileSheet overlayClassName={'bg-foreground/35 ' + (layout === 'add-section' ? '' : focused ? 'max-sm:backdrop-blur-[2px]' : 'backdrop-blur-[2px]')}
+      className={'max-h-[94dvh] overflow-y-auto overscroll-contain bg-card sm:max-w-[460px]' + (layout ? ' border-input rounded-xl' : '') + (layout === 'add-section' ? ' gap-0 [&>[data-slot=dialog-close]]:top-3 sm:[&>[data-slot=dialog-close]]:top-6 sm:[&>[data-slot=dialog-close]]:right-6 sm:[&>[data-slot=dialog-close]]:size-8' : focused ? ' max-sm:pb-[max(2.125rem,env(safe-area-inset-bottom))]' : '') + (single ? ' max-sm:pt-5 max-sm:[&>[data-slot=dialog-close]]:top-5' : '')} closeLabel={t('close')} showCloseButton={!pending}
       onEscapeKeyDown={event => { if (pending) event.preventDefault() }}
       onPointerDownOutside={event => { if (pending) event.preventDefault() }}>
-      <DialogHeader className="pr-11 text-left"><DialogTitle className={(layout === 'add-section' ? 'font-sans' : layout === 'focused' ? 'font-serif sm:font-sans' : 'font-serif') + ' text-2xl font-normal'}>{t(title)}</DialogTitle><DialogDescription className={hideDescription ? 'sr-only' : undefined}>{t(description)}</DialogDescription></DialogHeader>
-      <form className={layout ? 'grid gap-8' : 'grid gap-4'} onSubmit={async event => {
+      <DialogHeader className={'pr-11 text-left' + (single ? ' max-sm:min-h-11' : '')}><DialogTitle className={(layout === 'add-section' ? 'font-sans' : focused ? 'font-serif sm:font-sans' : 'font-serif') + ' text-2xl font-normal'}>{t(title)}</DialogTitle><DialogDescription className={hideDescription ? 'sr-only' : undefined}>{t(description)}</DialogDescription></DialogHeader>
+      <form className={single ? 'grid gap-8 max-sm:gap-[18px]' : layout ? 'grid gap-8' : 'grid gap-4'} onSubmit={async event => {
         event.preventDefault()
         const submitter = (event.nativeEvent as SubmitEvent).submitter
         const alternative = submitter instanceof HTMLButtonElement && submitter.name === 'dialog-alternative'

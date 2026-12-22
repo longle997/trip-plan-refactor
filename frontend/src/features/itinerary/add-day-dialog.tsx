@@ -12,14 +12,14 @@ export function AddDayDialog({ days, close, save }: {
 }) {
   const { t } = useLanguage()
   const [date, setDate] = useState(() => nextTripDate(days))
-  return <WorkspaceDialog title="addDay" description="dayDateHint" hideDescription layout="focused"
+  return <WorkspaceDialog title="addDay" description="dayDateHint" hideDescription layout="single-field"
     submitLabel="addDay" submitIcon={<Plus aria-hidden="true" />} invalidMessage="invalidDay"
     close={close} save={() => save(date || null)}>
-    <div className="grid gap-2">
+    <div className="grid gap-2 max-sm:gap-1.5">
       <Label className="gap-1 text-xs text-muted-foreground" htmlFor="new-day-date">
         <span className="font-semibold">{t('dayDate')}</span>{' '}<span className="font-normal">· {t('optionalField')}</span>
       </Label>
-      <Input id="new-day-date" className="h-10 border-input" type="date" min="0001-01-01" max="9999-12-31"
+      <Input id="new-day-date" className="h-10 border-input max-sm:h-[41px]" type="date" min="0001-01-01" max="9999-12-31"
         value={date} onChange={event => setDate(event.target.value)} />
     </div>
   </WorkspaceDialog>
