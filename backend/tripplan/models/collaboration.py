@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 def normalize_email(value: str) -> str:
@@ -19,6 +19,7 @@ def normalize_email(value: str) -> str:
 class Principal:
     id: UUID
     email: str
+    display_name: str | None = None
 
 
 class EditorChange(BaseModel):
@@ -32,6 +33,11 @@ class EditorChange(BaseModel):
         return normalize_email(value)
 
 
+class EditorGrantRequest(EditorChange):
+    roster_member_id: UUID | None = Field(default=None, alias="rosterMemberId")
+
+
 class EditorGrant(BaseModel):
     email: str
     status: Literal["pending", "active"]
+    roster_member_id: UUID | None = Field(default=None, alias="rosterMemberId")

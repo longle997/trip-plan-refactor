@@ -111,9 +111,9 @@ export const tripApi = {
   listEditors(id: string, signal?: AbortSignal) {
     return request<EditorGrant[]>('/trips/' + encodeURIComponent(id) + '/editors', { signal })
   },
-  changeEditor(id: string, email: string, revoke: boolean) {
+  changeEditor(id: string, email: string, revoke: boolean, rosterMemberId?: string | null) {
     return request<EditorGrant[]>('/trips/' + encodeURIComponent(id) + '/editors', {
-      method: revoke ? 'DELETE' : 'POST', body: JSON.stringify({ email }),
+      method: revoke ? 'DELETE' : 'POST', body: JSON.stringify({ email, rosterMemberId: revoke ? undefined : rosterMemberId }),
     })
   },
   createShareLink(id: string) {

@@ -57,11 +57,14 @@ def run(pw, browser, width, height, lang):
     assert api.get(endpoint).json() == before
 
     edit = page.get_by_role("button", name="Sửa hoạt động" if vi else "Edit activity", exact=True)
+    toggle = page.get_by_role("button", name=("Thao tác" if vi else "Actions") + ": Dạo quanh hồ Xuân Hương", exact=True)
+    if mobile:
+        toggle.click()
     edit.click()
     expect(dialog.locator("#activity-title")).to_have_value("Dạo quanh hồ Xuân Hương")
     page.screenshot(path=evidence / f"{profile}-activity-edit.png", animations="disabled")
     page.keyboard.press("Escape")
-    expect(edit).to_be_focused()
+    expect(toggle if mobile else edit).to_be_focused()
     assert api.get(endpoint).json() == before
 
     page.goto(url + "#members")

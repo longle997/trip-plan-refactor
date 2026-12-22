@@ -6,7 +6,7 @@ from uuid import UUID, uuid4
 from psycopg import Connection
 from psycopg.rows import DictRow
 
-from ..models.attachments import AttachmentError, AttachmentMetadata, PreparedAttachment
+from ..models.attachments import MAX_IMPORT_ATTACHMENTS, AttachmentError, AttachmentMetadata, InvalidManualPhoto, PreparedAttachment, PreparedImage
 from .collaboration import AccessDenied, role_for
 from .database import PostgresDatabase
 
@@ -30,6 +30,33 @@ def write_workbook_attachments(
                    (id, trip_id, sheet, entry_id, entry_kind, expense_id, mime_type, data)
                    VALUES (%s,%s,%s,%s,%s,%s,%s,%s)""", records,
             )
+
+
+def write_expense_receipt(conn: Connection[DictRow], trip: UUID, expense: UUID, image: PreparedImage) -> None:
+    conn.execute(
+        """INSERT INTO trip_workbook_attachments (id, trip_id, sheet, expense_id, mime_type, data)
+           VALUES (%s, %s, 'expenses', %s, %s, %s)
+           ON CONFLICT (trip_id, expense_id) WHERE expense_id IS NOT NULL DO UPDATE
+              SET id = EXCLUDED.id, mime_type = EXCLUDED.mime_type, data = EXCLUDED.data""",
+        (uuid4(), trip, expense, image.mime_type, image.data),
+    )
+
+
+def append_section_photo(conn: Connection[DictRow], trip: UUID, entry: UUID, kind: str, image: PreparedImage) -> None:
+    sheet = {"lodging": "hotels", "food": "foodPlaces", "check-in": "checkIns"}.get(kind)
+    if sheet is None:
+        raise InvalidManualPhoto("This entry does not support photos.")
+    count = conn.execute(
+        "SELECT count(*) AS total FROM trip_workbook_attachments WHERE trip_id = %s AND entry_id = %s",
+        (trip, entry),
+    ).fetchone()
+    if count is not None and count["total"] >= MAX_IMPORT_ATTACHMENTS:
+        raise InvalidManualPhoto("This entry already has the maximum number of photos.")
+    conn.execute(
+        """INSERT INTO trip_workbook_attachments (id, trip_id, sheet, entry_id, entry_kind, mime_type, data)
+           VALUES (%s, %s, %s, %s, %s, %s, %s)""",
+        (uuid4(), trip, sheet, entry, kind, image.mime_type, image.data),
+    )
 
 
 class AttachmentRepository:

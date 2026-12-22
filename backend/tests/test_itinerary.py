@@ -49,6 +49,27 @@ class ItineraryApiTests(TestCase):
             key: trip[key] for key in ("id", "title", "startDate", "endDate", "access")
         }])
 
+    def test_create_trip_can_be_undated_with_a_saved_itinerary_mode(self):
+        response = self.client.post("/api/trips", json={"title": "Dates TBD", "itineraryMode": "chronological"})
+        self.assertEqual(response.status_code, 201, response.text)
+        trip = response.json()
+        self.assertIsNone(trip["startDate"])
+        self.assertIsNone(trip["endDate"])
+        self.assertEqual([day["date"] for day in trip["days"]], [None])
+        self.assertEqual(trip["itineraryMode"], "chronological")
+        self.assertEqual(self.client.get(f'/api/trips/{trip["id"]}').json(), trip)
+        self.assertIsNone(self.client.get("/api/trips").json()[0]["startDate"])
+
+    def test_create_trip_accepts_start_only_and_rejects_end_only_or_invalid_mode(self):
+        result = self.client.post("/api/trips", json={"title": "Starting today", "startDate": "2027-02-26"})
+        self.assertEqual(result.status_code, 201, result.text)
+        trip = result.json()
+        self.assertEqual(trip["endDate"], "2027-02-26")
+        self.assertEqual([day["date"] for day in trip["days"]], [trip["startDate"]])
+        self.assertEqual(trip["itineraryMode"], "grouped")
+        for body in ({"endDate": "2027-02-26"}, {"itineraryMode": "other"}):
+            self.assertEqual(self.client.post("/api/trips", json={"title": "Invalid", **body}).status_code, 422)
+
     def test_range_end_inclusive_and_input_validation(self):
         cases = [
             {"title": " "},

@@ -54,7 +54,10 @@ class SupabaseIdentity:
         except (jwt.InvalidTokenError, KeyError, TypeError, ValueError, AttributeError):
             return None
         try:
-            return Principal(user_id, email) if self.active_session(session_id, user_id) else None
+            metadata = user.get("user_metadata")
+            full_name = metadata.get("full_name") or metadata.get("name") if isinstance(metadata, dict) else None
+            display_name = " ".join(full_name.replace("\x00", "").split())[:120] if isinstance(full_name, str) else None
+            return Principal(user_id, email, display_name) if self.active_session(session_id, user_id) else None
         except psycopg.Error:
             raise AuthUnavailable from None
 

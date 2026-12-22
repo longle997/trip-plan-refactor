@@ -1,10 +1,12 @@
 from typing import Literal
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from psycopg import Connection
 from psycopg.rows import DictRow
 
 from ..models.collaboration import EditorGrant, Principal
+from ..models.navigation import Member
+from .navigation import insert_member
 from .database import PostgresDatabase
 from .polls import sync_incomplete
 
@@ -13,6 +15,10 @@ EditorRole = Literal["owner", "editor"]
 
 class AccessDenied(Exception):
     """Private trips return the same result whether absent or unauthorized."""
+
+
+class InvalidEditor(Exception):
+    """An editor grant is not meaningful for this trip."""
 
 
 def role_for(conn: Connection[DictRow], trip_id: UUID, user_id: UUID | None) -> EditorRole | None:
@@ -60,10 +66,22 @@ class CollaborationRepository:
                     """UPDATE trip_editor_grants g SET user_id = %(user)s
                          WHERE g.trip_id = %(trip)s AND g.email = %(email)s AND g.user_id IS NULL
                          AND NOT EXISTS (SELECT 1 FROM trip_editor_grants x
-                                         WHERE x.trip_id = g.trip_id AND x.user_id = %(user)s)""",
+                                         WHERE x.trip_id = g.trip_id AND x.user_id = %(user)s)
+                         RETURNING create_roster_member""",
                     {"user": principal.id, "trip": trip, "email": principal.email},
-                ).rowcount
-                if changed and sync_incomplete(conn, trip):
+                ).fetchone()
+                if not changed:
+                    continue
+                added = changed["create_roster_member"]
+                if added:
+                    member = Member(id=uuid4(), name=principal.display_name or "TripPlan member")
+                    insert_member(conn, trip, member)
+                    conn.execute(
+                        """UPDATE trip_editor_grants SET roster_member_id = %s, create_roster_member = FALSE
+                           WHERE trip_id = %s AND email = %s""", (member.id, trip, principal.email),
+                    )
+                polls_changed = sync_incomplete(conn, trip)
+                if added or polls_changed:
                     conn.execute("UPDATE trips SET revision = revision + 1 WHERE id = %s", (trip,))
 
     def list_grants(self, trip_id: UUID, actor: UUID) -> list[EditorGrant]:
@@ -72,7 +90,8 @@ class CollaborationRepository:
                 raise AccessDenied
             return self._grants(conn, trip_id)
 
-    def change(self, trip_id: UUID, actor: UUID, email: str, *, revoke: bool) -> list[EditorGrant]:
+    def change(self, trip_id: UUID, actor: UUID, email: str, *, revoke: bool, with_roster: bool = False,
+               member_id: UUID | None = None) -> list[EditorGrant]:
         with self.db.connect() as conn:
             lock_for(conn, trip_id, actor, owner_only=True)
             if revoke:
@@ -87,12 +106,39 @@ class CollaborationRepository:
                     "INSERT INTO trip_editor_grants (trip_id, email) VALUES (%s, %s) ON CONFLICT DO NOTHING",
                     (trip_id, email),
                 )
+                if with_roster:
+                    self._set_roster(conn, trip_id, email, member_id)
             return self._grants(conn, trip_id)
+
+    @staticmethod
+    def _set_roster(conn: Connection[DictRow], trip: UUID, email: str, member: UUID | None) -> None:
+        existing = conn.execute(
+            "SELECT roster_member_id, user_id FROM trip_editor_grants WHERE trip_id = %s AND email = %s",
+            (trip, email),
+        ).fetchone()
+        if existing["roster_member_id"] is not None:
+            if member is None or existing["roster_member_id"] == member:
+                return
+            raise InvalidEditor("This editor already has a roster member.")
+        if member is None and existing["user_id"] is not None:
+            raise InvalidEditor("Select an existing roster member for an already active editor.")
+        if member is not None:
+            available = conn.execute(
+                """SELECT 1 FROM trip_members m WHERE m.trip_id = %s AND m.id = %s AND m.active
+                   AND NOT EXISTS (SELECT 1 FROM trip_editor_grants g
+                                   WHERE g.trip_id = m.trip_id AND g.roster_member_id = m.id)""", (trip, member),
+            ).fetchone()
+            if not available:
+                raise InvalidEditor("Select an available member from this trip.")
+        conn.execute(
+            """UPDATE trip_editor_grants SET roster_member_id = %s, create_roster_member = %s
+               WHERE trip_id = %s AND email = %s""", (member, member is None, trip, email),
+        )
 
     @staticmethod
     def _grants(conn: Connection[DictRow], trip_id: UUID) -> list[EditorGrant]:
         rows = conn.execute(
-            """SELECT email, CASE WHEN user_id IS NULL THEN 'pending' ELSE 'active' END AS status
+            """SELECT email, CASE WHEN user_id IS NULL THEN 'pending' ELSE 'active' END AS status, roster_member_id AS "rosterMemberId"
                  FROM trip_editor_grants WHERE trip_id = %s ORDER BY email""",
             (trip_id,),
         ).fetchall()

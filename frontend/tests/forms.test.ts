@@ -9,6 +9,16 @@ test('trip form trims titles and accepts a four-day trip across two years', () =
   })
 })
 
+test('trip creation preserves a chosen mode and accepts no dates or a start only', () => {
+  assert.deepEqual(validateTrip({ title: '  Kyoto  ', startDate: '', endDate: '', itineraryMode: 'chronological' }), {
+    data: { title: 'Kyoto', itineraryMode: 'chronological' }
+  })
+  assert.deepEqual(validateTrip({ title: 'Kyoto', startDate: '2027-02-26', endDate: '', itineraryMode: 'grouped' }), {
+    data: { title: 'Kyoto', startDate: '2027-02-26', itineraryMode: 'grouped' }
+  })
+  assert.deepEqual(validateTrip({ title: 'Kyoto', startDate: '', endDate: '2027-02-26' }), { error: 'dateInvalid' })
+})
+
 test('trip form rejects bogus, reversed and overlong date ranges', () => {
   const title = 'Da Lat'
   assert.deepEqual(validateTrip({ title, startDate: '2027-02-30', endDate: '2027-03-02' }), { error: 'dateInvalid' })

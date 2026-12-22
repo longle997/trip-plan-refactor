@@ -19,7 +19,9 @@ profiles = (
 def check(playwright, browser, profile, width, height, locale, labels):
     signin, password, members, itinerary, manage, add, name, phone, save, edit, remove, up, visible = labels
     context = browser.new_context(viewport={"width": width, "height": height}, locale=locale, has_touch=width < 500)
+    context.add_init_script(f"localStorage.setItem('tripplan-language','{locale[:2]}')")
     page = context.new_page()
+    page.set_default_timeout(45000)
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
     api = sign_in(playwright, page, {"sign_in": signin, "password": password})
@@ -44,9 +46,14 @@ def check(playwright, browser, profile, width, height, locale, labels):
     expect(page.get_by_role("heading", name=roster_heading, exact=True)).to_be_focused()
     page.get_by_role("button", name=add, exact=True).click()
     dialog = page.get_by_role("dialog")
-    dialog.get_by_label(name, exact=True).fill("An Nguyễn")
-    dialog.get_by_label(phone, exact=True).fill("0700000000")
-    dialog.get_by_role("button", name=save, exact=True).click()
+    vi = locale == "vi-VN"
+    guest_mode = "Khách" if vi else "Guest"
+    editor_mode = "Người chỉnh sửa" if vi else "Editor"
+    expect(dialog.get_by_role("button", name=guest_mode, exact=True)).to_have_attribute("aria-pressed", "true")
+    page.screenshot(path=evidence / f"{profile}-add-guest.png", animations="disabled")
+    dialog.locator("#roster-name").fill("An Nguyễn")
+    dialog.locator("#roster-phone").fill("0700000000")
+    dialog.get_by_role("button", name=add, exact=True).click()
     expect(page.get_by_text("An Nguyễn", exact=True).filter(visible=True)).to_be_visible()
     if width < 500:
         page.locator("summary").filter(has_text="Thao tác thành viên: An Nguyễn").click()
@@ -75,6 +82,42 @@ def check(playwright, browser, profile, width, height, locale, labels):
     expect(page.get_by_text("Cầu Đất", exact=True)).to_be_visible()
     page.go_back()
     expect(link).to_have_attribute("aria-current", "page")
+    expect(link).to_have_attribute("aria-current", "page")
+    editor_context = browser.new_context(viewport={"width": width, "height": height}, locale=locale)
+    editor_context.add_init_script(f"localStorage.setItem('tripplan-language','{locale[:2]}')")
+    editor_page = editor_context.new_page()
+    editor_api = sign_in(playwright, editor_page, {"sign_in": signin, "password": password})
+    provider = os.environ["TRIPPLAN_SUPABASE_AUTH_URL"]
+    account = editor_api.get(provider + "/user")
+    assert account.ok, account.status
+    address = account.json()["email"]
+    page.get_by_role("button", name=add, exact=True).click()
+    dialog.get_by_role("button", name=editor_mode, exact=True).click()
+    expect(dialog.get_by_role("button", name=editor_mode, exact=True)).to_have_attribute("aria-pressed", "true")
+    selector = dialog.locator("#member-roster-link")
+    expect(selector).to_have_value("")
+    page.screenshot(path=evidence / f"{profile}-add-editor.png", animations="disabled")
+    member_id = api.get(endpoint).json()["members"][0]["id"]
+    selector.select_option(member_id)
+    dialog.locator("#member-editor-email").fill(address)
+    dialog.get_by_role("button", name="Thêm người chỉnh sửa" if vi else "Add editor", exact=True).click()
+    expect(dialog).to_have_count(0)
+    expect(page.get_by_role("button", name=add, exact=True)).to_be_focused()
+    assert api.get(endpoint + "/editors").json() == [
+        {"email": address, "status": "pending", "rosterMemberId": member_id}
+    ]
+    editor_page.goto(url + "#members")
+    expect(editor_page.get_by_text("An Phạm", exact=True).filter(visible=True)).to_be_visible()
+    expect(editor_page.get_by_role("button", name=add, exact=True)).to_be_visible()
+    editor_page.get_by_role("button", name=add, exact=True).click()
+    expect(editor_page.get_by_role("dialog").get_by_role("button", name=editor_mode, exact=True)).to_have_count(0)
+    assert api.get(endpoint + "/editors").json()[0]["status"] == "active"
+    assert len(api.get(endpoint).json()["members"]) == 1
+    assert api.delete(endpoint + "/editors", data={"email": address}).ok
+    assert editor_api.get(endpoint).status == 404
+    assert api.get(endpoint).json()["members"][0]["id"] == member_id
+    editor_api.dispose()
+    editor_context.close()
     page.go_forward()
     expect(page.get_by_text("Cầu Đất", exact=True)).to_be_visible()
     page.get_by_role("button", name=manage, exact=True).click()
@@ -102,7 +145,7 @@ def check(playwright, browser, profile, width, height, locale, labels):
     api.dispose()
     context.close()
     assert not errors, errors
-    print(f"PASS: {profile}: roster, navigation, viewer and four saved days")
+    print(f"PASS: {profile}: guest/editor dialog, linked account activation and revocation, navigation, viewer and four saved days")
 
 
 with sync_playwright() as playwright:

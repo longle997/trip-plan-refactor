@@ -6,9 +6,12 @@ from uuid import uuid4
 
 import psycopg
 from fastapi.testclient import TestClient
+from psycopg.errors import RaiseException
 
 from pg_fixture import create_schema
 from tripplan.main import create_app
+from tripplan.migrate import VERSIONS, migrate, status
+from tripplan.repositories.database import PostgresDatabase
 
 TRIP = {"title": "Sharing trip", "startDate": "2027-02-26", "endDate": "2027-03-01"}
 
@@ -17,13 +20,14 @@ class IdentityFixture:
     def __init__(self):
         self.ids = {name: uuid4() for name in ("owner", "editor", "other")}
         self.emails = {name: name + "@example.test" for name in self.ids}
+        self.names = {}
 
     def user_id(self, token):
         return self.ids.get(token)
 
     def principal(self, token):
         from tripplan.models.collaboration import Principal
-        return Principal(self.ids[token], self.emails[token]) if token in self.ids else None
+        return Principal(self.ids[token], self.emails[token], **({"display_name": self.names[token]} if token in self.names else {})) if token in self.ids else None
 
 
 class CollaborationTests(TestCase):
@@ -45,6 +49,83 @@ class CollaborationTests(TestCase):
 
     def grant(self, email=" Editor@EXAMPLE.TEST "):
         return self.client.post(self.path + "/editors", json={"email": email}, headers=self.owner)
+
+    def test_roster_link_preserves_member_and_enforces_scope(self):
+        def add_member(trip, name):
+            current = self.client.get(trip, headers=self.owner).raise_for_status().json()
+            return self.client.post(trip + "/members", headers=self.owner, json={
+                "name": name, "phone": "0700000000", "expectedRevision": current["revision"],
+            }).raise_for_status().json()
+
+        member = add_member(self.path, "An")
+        other_trip = self.client.post("/api/trips", json=TRIP, headers=self.owner).raise_for_status().json()
+        foreign = add_member("/api/trips/" + other_trip["id"], "Outside")
+        endpoint = self.path + "/editors"
+        address = "editor@example.test"
+        invalid = self.client.post(endpoint, headers=self.owner, json={
+            "email": address, "rosterMemberId": foreign["id"],
+        })
+        self.assertEqual(invalid.status_code, 422)
+        self.assertEqual(self.client.get(endpoint, headers=self.owner).json(), [])
+        linked = self.client.post(endpoint, headers=self.owner, json={
+            "email": address, "rosterMemberId": member["id"],
+        }).raise_for_status().json()
+        self.assertEqual(linked, [{"email": address, "status": "pending", "rosterMemberId": member["id"]}])
+        duplicate = self.client.post(endpoint, headers=self.owner, json={
+            "email": "other@example.test", "rosterMemberId": member["id"],
+        })
+        self.assertEqual(duplicate.status_code, 422)
+        active = self.client.get(self.path, headers=self.editor).raise_for_status().json()
+        self.assertEqual(active["members"], [member])
+        self.assertEqual(self.client.post(endpoint, headers=self.editor, json={
+            "email": "other@example.test", "rosterMemberId": None,
+        }).status_code, 404)
+        key = self.client.post(self.path + "/share-link", headers=self.owner).json()["key"]
+        public = self.client.get(self.path, headers={**self.other, "X-Trip-View-Key": key}).json()
+        self.assertEqual(public["members"][0]["phone"], "")
+        self.assertNotIn(address, str(public))
+        self.client.request("DELETE", endpoint, json={"email": address}, headers=self.owner).raise_for_status()
+        self.assertEqual(self.client.get(self.path, headers=self.editor).status_code, 404)
+        self.assertEqual(self.client.get(self.path, headers=self.owner).json()["members"], [member])
+
+    def test_new_roster_row_is_created_once_on_verified_activation(self):
+        self.identities.names["editor"] = "Verified Display"
+        endpoint = self.path + "/editors"
+        self.client.post(endpoint, headers=self.owner, json={
+            "email": "editor@example.test", "rosterMemberId": None,
+        }).raise_for_status()
+        before = self.client.get(self.path, headers=self.owner).json()
+        self.assertEqual(before["members"], [])
+        with ThreadPoolExecutor(max_workers=2) as callers:
+            self.assertEqual(list(callers.map(lambda _: self.client.get(self.path, headers=self.editor).status_code, range(2))), [200, 200])
+        after = self.client.get(self.path, headers=self.owner).json()
+        self.assertEqual(len(after["members"]), 1)
+        self.assertEqual(after["members"][0]["name"], "Verified Display")
+        self.assertEqual(after["revision"], before["revision"] + 1)
+        self.assertEqual(self.client.get(endpoint, headers=self.owner).json()[0]["rosterMemberId"], after["members"][0]["id"])
+
+    def test_remove_roster_row_unlinks_but_never_revokes_account(self):
+        before = self.client.get(self.path, headers=self.owner).json()
+        member = self.client.post(self.path + "/members", headers=self.owner, json={
+            "name": "Temporary contact", "expectedRevision": before["revision"],
+        }).raise_for_status().json()
+        route = self.path + "/editors"
+        self.client.post(route, headers=self.owner, json={
+            "email": "editor@example.test", "rosterMemberId": member["id"],
+        }).raise_for_status()
+        db = PostgresDatabase(self.dsn)
+        with self.assertRaisesRegex(RaiseException, "discard editor roster links"):
+            migrate(db, 15, downgrade_only=True)
+        self.assertEqual(status(db), VERSIONS)
+        revision = self.client.get(self.path, headers=self.editor).raise_for_status().json()["revision"]
+        self.client.request("DELETE", self.path + "/members/" + member["id"], headers=self.owner, json={
+            "expectedRevision": revision, "confirm": True,
+        }).raise_for_status()
+        self.assertEqual(self.client.get(self.path, headers=self.editor).json()["access"], "editor")
+        self.assertEqual(self.client.get(route, headers=self.owner).json(), [{"email": "editor@example.test", "status": "active"}])
+        self.assertEqual(migrate(db, 15, downgrade_only=True), VERSIONS[:15])
+        self.assertEqual(migrate(db, 16), tuple(range(1, 17)))
+        self.assertEqual(migrate(db, VERSIONS[-1]), VERSIONS)
 
     def test_verified_matching_account_activates_pending_grant_and_can_edit(self):
         granted = self.grant()

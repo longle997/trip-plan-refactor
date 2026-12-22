@@ -41,10 +41,9 @@ def verify(playwright, browser, profile, width, height, locale, labels):
     dialog = page.get_by_role("dialog")
 
     def reveal_import():
-        if width < 500:
-            toggle = page.get_by_role("button", name="Công cụ lịch trình" if locale.startswith("vi") else "Itinerary tools", exact=True)
-            if toggle.get_attribute("aria-expanded") == "false":
-                toggle.tap()
+        toggle = page.get_by_role("button", name="Công cụ lịch trình" if locale.startswith("vi") else "Itinerary tools", exact=True)
+        if toggle.get_attribute("aria-expanded") == "false":
+            (toggle.tap if width < 500 else toggle.click)()
 
     def pick(name, replace=False):
         reveal_import()

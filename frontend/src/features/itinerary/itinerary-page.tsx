@@ -25,11 +25,12 @@ import { Members } from '@/features/workspace/members'
 import { WorkspaceActionBar } from '@/features/workspace/workspace-action-bar'
 import { useActiveSection, WorkspaceNavigation } from '@/features/workspace/navigation'
 import { SectionsDialog } from '@/features/workspace/sections-dialog'
+import { AddSectionDialog, ReorderSectionsDialog } from '@/features/workspace/section-actions'
 import { TripHeading } from '@/features/workspace/trip-heading'
 import { PollPanel } from '@/features/polls/poll-panel'
 import { optionEntryTarget } from '@/features/polls/option-entry-target'
 import { FinancePanel } from '@/features/finance/finance-panel'
-import { CustomTitleEditor, SectionPanel, type SectionEntryPrefill } from '@/features/trip-sections/section-panel'
+import { SectionPanel, type SectionEntryPrefill } from '@/features/trip-sections/section-panel'
 
 function Workspace({ trip, viewKey, save, saveDay, deleteDay, deleteActivity, saveSettings, saveColumns, onImported, saveMember, deleteMember, saveSections }: {
   trip: Trip
@@ -50,8 +51,8 @@ function Workspace({ trip, viewKey, save, saveDay, deleteDay, deleteActivity, sa
   const lastSection = useRef(active)
   const content = useRef<HTMLElement>(null)
   const manageTrigger = useRef<HTMLButtonElement | null>(null)
-  const [createCustom, setCreateCustom] = useState(false)
-  const [sectionEditor, setSectionEditor] = useState<{ sections: WorkspaceSection[]; revision: number }>()
+  const sectionDestination = useRef(false)
+  const [sectionEditor, setSectionEditor] = useState<{ mode: 'manage' | 'add' | 'reorder'; trip: Trip }>()
   const [selected, setSelected] = useState<string | null>(trip.days[0]?.id ?? null)
   const [toolsOpen, setToolsOpen] = useState(false)
   const toolsId = useId()
@@ -139,15 +140,28 @@ function Workspace({ trip, viewKey, save, saveDay, deleteDay, deleteActivity, sa
     setDayEditor({ day, revision: trip.revision })
   }
 
-  function openSections(trigger: HTMLButtonElement) {
+  function openSections(trigger: HTMLButtonElement, mode: 'manage' | 'add' | 'reorder' = 'manage') {
     manageTrigger.current = trigger
-    setSectionEditor({ sections: trip.sections, revision: trip.revision })
+    sectionDestination.current = false
+    setSectionEditor({ trip, mode })
+  }
+
+  function closeSections() {
+    setSectionEditor(undefined)
+    if (!sectionDestination.current) requestAnimationFrame(() => manageTrigger.current?.focus())
+  }
+
+  function selectAddedSection(id: string) {
+    sectionDestination.current = window.location.hash !== '#' + id
+    window.location.hash = id
   }
 
   return <div className="grid min-h-dvh min-w-0 [--workspace-dock-height:64px] lg:grid-cols-[16rem_minmax(0,1fr)]">
     <WorkspaceNavigation trip={trip} active={active} />
     <div className="min-w-0">
-      <TripHeading trip={trip} manage={canEdit ? openSections : undefined} />
+      <TripHeading trip={trip} manage={canEdit ? openSections : undefined}
+        add={canEdit ? trigger => openSections(trigger, 'add') : undefined}
+        reorder={canEdit ? trigger => openSections(trigger, 'reorder') : undefined} />
       <main ref={content} className="px-2.5 pt-6 pb-[calc(var(--workspace-dock-height)+5rem+env(safe-area-inset-bottom))] sm:px-6 md:pb-20 lg:pb-10 lg:px-7">
         <div data-workspace-panel hidden={active !== 'members'}><Members trip={trip} save={saveMember} remove={deleteMember} /></div>
         {active === 'expenses' && <div data-workspace-panel><TripAttachmentScope tripId={trip.id} revision={trip.revision} viewKey={viewKey}><FinancePanel trip={trip} updated={onImported} /></TripAttachmentScope></div>}
@@ -163,38 +177,25 @@ function Workspace({ trip, viewKey, save, saveDay, deleteDay, deleteActivity, sa
         <Card className="gap-0 overflow-hidden rounded-2xl border-border-subtle py-0">
           <CardContent className="grid min-w-0 gap-5 px-4 py-5 md:px-6 md:py-6">
             <div className="flex items-start justify-between gap-3">
-              <div>
+              <div className="min-w-0 flex-1">
                 <h2 tabIndex={-1} className="text-xl font-bold tracking-tight text-primary md:text-2xl">{t('dailyPlan')}</h2>
                 <p className="mt-1 text-sm text-muted-foreground">{t(canEdit ? 'dailyDescription' : 'itineraryViewerDescription')}</p>
               </div>
               {canEdit && <Button type="button" variant="outline" size="icon" aria-label={t('itineraryTools')}
-                aria-expanded={toolsOpen} aria-controls={toolsId} className="size-11 border-border-subtle bg-card md:hidden"
+                aria-expanded={toolsOpen} aria-controls={toolsId} className="size-11 shrink-0 border-border-subtle bg-card md:hidden"
                 onClick={() => setToolsOpen(open => !open)}>
                 <ChevronDown aria-hidden="true" className={cn(toolsOpen && 'rotate-180')} />
               </Button>}
-              {canEdit && <WorkspaceActionBar className="justify-end">
-                <Button ref={addDayTrigger} variant="outline" className="min-h-11 flex-1 border-border-subtle bg-card text-xs md:flex-none md:text-sm" disabled={trip.days.length >= 366}
+              {canEdit && <WorkspaceActionBar className="justify-end md:ml-auto">
+                {currentDay && <Button variant="outline" className="hidden border-border-subtle bg-card md:inline-flex"
+                  onClick={event => openDayEditor(currentDay, event.currentTarget)}>{t('daySettings')}</Button>}
+                <Button ref={addDayTrigger} variant="outline" className="min-h-11 flex-1 border-border-subtle bg-card text-xs md:min-h-0 md:flex-none md:text-sm" disabled={trip.days.length >= 366}
                   onClick={event => openDayEditor(undefined, event.currentTarget)}><Plus aria-hidden="true" />{t('addDay')}</Button>
-                {activityDay && <Button ref={addActivityTrigger} className="min-h-11 flex-1 text-xs md:flex-none md:text-sm"
+                {activityDay && <Button ref={addActivityTrigger} className="min-h-11 flex-1 text-xs md:min-h-0 md:flex-none md:text-sm"
                   onClick={event => openEditor({ dayId: activityDay.id, date: activityDay.date }, event.currentTarget)}><Plus aria-hidden="true" />{t('addActivity')}</Button>}
               </WorkspaceActionBar>}
             </div>
-            {canEdit && <div id={toolsId} className={cn(
-              'flex flex-wrap gap-2 rounded-xl border border-border-subtle bg-muted p-2 md:border-0 md:bg-transparent md:p-0',
-              !toolsOpen && 'hidden md:flex',
-            )}>
-              <Button variant="outline" className="min-h-11 border-border-subtle bg-card" onClick={event => {
-                editorTrigger.current = event.currentTarget
-                setPreferences({ title: trip.title, itineraryMode: trip.itineraryMode, expectedRevision: trip.revision })
-              }}><Settings2 aria-hidden="true" />{t('tripSettings')}</Button>
-              <Button variant="outline" className="min-h-11 border-border-subtle bg-card" onClick={event => openColumns(event.currentTarget)}>
-                <Columns3 aria-hidden="true" />{t('manageColumns')}
-              </Button>
-              {currentDay && <Button variant="outline" className="min-h-11 border-border-subtle bg-card"
-                onClick={event => openDayEditor(currentDay, event.currentTarget)}><Settings2 aria-hidden="true" />{t('daySettings')}</Button>}
-              <ExcelImportDialog tripId={trip.id} revision={trip.revision} onImported={onImported} />
-            </div>}
-            <div className="mt-4 grid min-w-0 gap-3 md:mt-0 xl:flex xl:flex-wrap">
+            <div className="mt-4 grid min-w-0 gap-2 xl:flex xl:flex-wrap xl:items-center">
               <DayNavigation days={trip.days} selectedDayId={currentDay?.id ?? null} onSelect={setSelected} />
               <div role="group" aria-label={t('activityListFormat')} className="flex min-w-0 items-center gap-1 rounded-xl border border-border/50 bg-muted p-1 xl:self-start">
                 <Button aria-pressed={order === 'grouped'} variant={order === 'grouped' ? 'default' : 'ghost'}
@@ -202,24 +203,53 @@ function Workspace({ trip, viewKey, save, saveDay, deleteDay, deleteActivity, sa
                 <Button aria-pressed={order === 'chronological'} variant={order === 'chronological' ? 'default' : 'ghost'}
                   className="min-h-11 flex-1 text-xs font-semibold md:text-sm" onClick={() => setOrder('chronological')}><Clock3 />{t('chronological')}</Button>
               </div>
+              {canEdit && <div className="hidden items-center gap-2 md:flex xl:ml-auto">
+                <Button variant="outline" className="hidden border-border-subtle bg-card xl:inline-flex" onClick={event => openColumns(event.currentTarget)}>
+                  <Columns3 aria-hidden="true" />{t('manageColumns')}
+                </Button>
+                <Button type="button" variant="outline" size="icon" aria-label={t('itineraryTools')}
+                  aria-expanded={toolsOpen} aria-controls={toolsId} className="border-border-subtle bg-card"
+                  onClick={() => setToolsOpen(open => !open)}>
+                  <ChevronDown aria-hidden="true" className={cn(toolsOpen && 'rotate-180')} />
+                </Button>
+              </div>}
             </div>
+            {canEdit && <div id={toolsId} className={cn(
+              'flex flex-wrap gap-2 rounded-xl border border-border-subtle bg-muted p-2',
+              !toolsOpen && 'hidden',
+            )}>
+              <Button variant="outline" className="min-h-11 border-border-subtle bg-card" onClick={event => {
+                editorTrigger.current = event.currentTarget
+                setPreferences({ title: trip.title, itineraryMode: trip.itineraryMode, expectedRevision: trip.revision })
+              }}><Settings2 aria-hidden="true" />{t('tripSettings')}</Button>
+              <Button variant="outline" className="min-h-11 border-border-subtle bg-card xl:hidden" onClick={event => openColumns(event.currentTarget)}>
+                <Columns3 aria-hidden="true" />{t('manageColumns')}
+              </Button>
+              {currentDay && <Button variant="outline" className="min-h-11 border-border-subtle bg-card md:hidden"
+                onClick={event => openDayEditor(currentDay, event.currentTarget)}><Settings2 aria-hidden="true" />{t('daySettings')}</Button>}
+              <ExcelImportDialog tripId={trip.id} revision={trip.revision} onImported={onImported} />
+            </div>}
             {displayDays.map(day => <DayPlan key={day.id} day={day} columns={trip.columns}
               editColumn={canEdit ? (id, trigger) => openColumns(trigger, id) : undefined}
               number={!currentDay ? trip.days.indexOf(day) + 1 : undefined} order={order}
               settings={canEdit && !currentDay ? trigger => openDayEditor(day, trigger) : undefined}
-              edit={canEdit ? (activity, trigger) => openEditor({ dayId: day.id, date: day.date, activity }, trigger) : undefined} />)}
+              edit={canEdit ? (activity, trigger) => openEditor({ dayId: day.id, date: day.date, activity }, trigger) : undefined}
+              remove={canEdit ? (activity, trigger) => openEditor({ dayId: day.id, date: day.date, activity, deleteOnly: true }, trigger) : undefined} />)}
           </CardContent>
         </Card>
         </div>
       </main>
     </div>
     <WorkspaceNavigation mobile trip={trip} active={active} />
-    {canEdit && createCustom && <CustomTitleEditor trip={trip} updated={onImported}
-      close={() => { setCreateCustom(false); requestAnimationFrame(() => manageTrigger.current?.focus()) }} />}
-    {canEdit && sectionEditor && <SectionsDialog initial={sectionEditor.sections} trip={trip}
-      create={() => { setSectionEditor(undefined); setCreateCustom(true) }}
-      close={() => { setSectionEditor(undefined); requestAnimationFrame(() => manageTrigger.current?.focus()) }}
-      save={sections => saveSections(sections, sectionEditor.revision)} />}
+    {canEdit && sectionEditor?.mode === 'manage' && <SectionsDialog initial={sectionEditor.trip.sections} trip={sectionEditor.trip}
+      create={() => setSectionEditor({ ...sectionEditor, mode: 'add' })}
+      reorder={() => setSectionEditor({ ...sectionEditor, mode: 'reorder' })}
+      close={closeSections} save={sections => saveSections(sections, sectionEditor.trip.revision)} />}
+    {canEdit && sectionEditor?.mode === 'add' && <AddSectionDialog trip={sectionEditor.trip}
+      close={closeSections} updated={onImported} select={selectAddedSection}
+      save={sections => saveSections(sections, sectionEditor.trip.revision)} />}
+    {canEdit && sectionEditor?.mode === 'reorder' && <ReorderSectionsDialog trip={sectionEditor.trip}
+      close={closeSections} save={sections => saveSections(sections, sectionEditor.trip.revision)} />}
     {active === 'itinerary' && canEdit && editor && <ActivityDialog editor={editor} dayNumber={trip.days.findIndex(day => day.id === editor.dayId) + 1} columns={trip.columns} close={closeEditor} onSave={draft => save(editor, draft)}
       onDelete={editor.activity ? () => deleteActivity(editor) : undefined} />}
     {canEdit && columnsEditor && <ColumnsDialog editor={columnsEditor} close={closeColumns} save={saveColumns} />}

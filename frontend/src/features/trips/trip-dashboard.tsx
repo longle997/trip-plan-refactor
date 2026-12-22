@@ -12,7 +12,7 @@ import { OpenSharedTrip, sharedTripField } from './open-shared-trip'
 
 function DashboardTrip({ trip }: { trip: ListedTrip }) {
   const { t, locale } = useLanguage()
-  const start = parseDate(trip.startDate)
+  const start = trip.startDate ? parseDate(trip.startDate) : null
   const date = start ? new Intl.DateTimeFormat(locale, { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC' }).format(start) : trip.startDate
   return <li className="min-w-0">
     <a href={'/trips/' + encodeURIComponent(trip.id)}
@@ -23,7 +23,7 @@ function DashboardTrip({ trip }: { trip: ListedTrip }) {
       </span>
       <div className="min-w-0 space-y-1.5 sm:p-4 sm:pb-6">
         <h3 className="wrap-break-word font-bold sm:text-xl">{trip.title}</h3>
-        <p className="text-sm text-muted-foreground"><time dateTime={trip.startDate}>{date}</time></p>
+        <p className="text-sm text-muted-foreground">{trip.startDate ? <time dateTime={trip.startDate}>{date}</time> : t('noDate')}</p>
         <span className="flex items-center gap-2 text-sm font-semibold">{t('openItinerary')} <ArrowRight aria-hidden="true" className="size-4" /></span>
       </div>
     </a>

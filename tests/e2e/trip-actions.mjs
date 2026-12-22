@@ -28,6 +28,8 @@ export async function exerciseTripActions({page,browser,profile,name,base,id,evi
     } else await input.check()
   }
 
+  const tools = button('Itinerary tools')
+  await tools.click()
   const importReady = button('Import Excel')
   await importReady.click()
   await dialog.waitFor()
@@ -127,7 +129,7 @@ export async function exerciseTripActions({page,browser,profile,name,base,id,evi
     await visitor.goto(firstLink.href)
     await visitor.getByRole('heading',{name:'Plan each day',exact:true}).waitFor()
     await visitor.getByText('Excel-only activity',{exact:true}).first().waitFor()
-    for(const label of ['Add activity','Edit activity','Import Excel','Sign out']) {
+    for(const label of ['Add activity','Edit activity','Delete activity','Import Excel','Sign out']) {
       assert.equal(await button(label,visitor).count(),0)
     }
     assert.equal((await guest.request.get(listUrl)).status(),401)
@@ -170,6 +172,7 @@ export async function exerciseTripActions({page,browser,profile,name,base,id,evi
   const recover = wait('GET',new RegExp('/api/trips/'+id+'$'))
   await button('Sign in').click()
   assert.equal((await recover).status(),200)
+  await tools.click()
   await button('Import Excel').waitFor()
   return {templateDownloaded:true,invalidWorkbooksRejected:true,appendAndReplacePersisted:true,readOnlyLinkRotates:true,linkCopied:true,viewerCannotWrite:true,serverSignoutVerified:true,staleReplaceRejected:true,bookmarkSignInRecovers:true}
 }

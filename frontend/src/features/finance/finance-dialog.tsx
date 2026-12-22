@@ -10,6 +10,8 @@ import { Label } from '@/shared/ui/label'
 import { Textarea } from '@/shared/ui/textarea'
 import { financeCopy } from './copy'
 import { parseVnd } from './presentation'
+import { readPhoto } from '../attachments/photo-file'
+import { PhotoPicker } from '../attachments/photo-picker'
 
 export type FinanceEditor = { revision: number } & (
   | { mode: 'expense'; item?: Expense }
@@ -19,10 +21,10 @@ export type FinanceEditor = { revision: number } & (
   | { mode: 'delete-contribution'; item: Contribution }
 )
 
-const selectClass = 'min-h-11 w-full min-w-0 rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-2 focus-visible:outline-ring'
+const selectClass = 'min-h-11 w-full min-w-0 rounded-md border border-input bg-card px-3 text-sm focus-visible:outline-2 focus-visible:outline-ring'
 
 function Field({ id, text, children }: { id: string; text: string; children: ReactNode }) {
-  return <div className="grid min-w-0 gap-1.5"><Label htmlFor={id}>{text}</Label>{children}</div>
+  return <div className="grid min-w-0 gap-1.5"><Label htmlFor={id} className="text-xs font-semibold text-muted-foreground">{text}</Label>{children}</div>
 }
 
 export function FinanceDialog({ editor, trip, close, updated }: {
@@ -48,6 +50,8 @@ export function FinanceDialog({ editor, trip, close, updated }: {
   const participantOptions = [...trip.members, ...participants.filter(id => !activeMembers.has(id)).map(id => ({ id, name: historicalNames.get(id) ?? id }))]
   const [kind, setKind] = useState(contribution?.kind ?? 'additional')
   const [notes, setNotes] = useState(expense?.notes ?? '')
+  const [receipt, setReceipt] = useState<File>()
+  const [receiptError, setReceiptError] = useState(false)
   const [activity, setActivity] = useState(expense?.activityId ?? '')
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<MessageKey>()
@@ -63,14 +67,18 @@ export function FinanceDialog({ editor, trip, close, updated }: {
   const save = removing ? c.confirmDelete : editor.mode === 'expense' ? c.saveExpense : editor.mode === 'contribution' ? c.saveContribution : c.saveFund
 
   return <Dialog open onOpenChange={open => { if (!open && !pending) close() }}>
-    <DialogContent closeLabel={t('close')} showCloseButton={!pending}
-      className="max-h-[calc(100dvh-1rem)] max-w-lg overflow-y-auto max-sm:top-auto max-sm:bottom-0 max-sm:max-w-none max-sm:translate-y-0 max-sm:rounded-t-2xl max-sm:rounded-b-none max-sm:px-4 max-sm:pb-[max(1.25rem,env(safe-area-inset-bottom))] [&>[data-slot=dialog-close]]:grid [&>[data-slot=dialog-close]]:size-11 [&>[data-slot=dialog-close]]:place-items-center [&>[data-slot=dialog-close]]:rounded-lg [&>[data-slot=dialog-close]]:border [&>[data-slot=dialog-close]]:border-border md:[&>[data-slot=dialog-close]]:size-8"
+    <DialogContent mobileSheet closeLabel={t('close')} showCloseButton={!pending}
+      overlayClassName="bg-foreground/35 backdrop-blur-[2px]"
+      className="max-h-[calc(100dvh-1rem)] overflow-y-auto overscroll-contain rounded-2xl bg-card sm:max-w-[460px] max-sm:max-h-[94dvh] sm:[&>[data-slot=dialog-close]]:size-8"
       onEscapeKeyDown={event => { if (pending) event.preventDefault() }}
       onPointerDownOutside={event => event.preventDefault()}>
-      <DialogHeader className="min-h-10 pr-12 text-left"><DialogTitle>{heading}</DialogTitle><DialogDescription className={removing || editor.mode === 'fund' ? undefined : 'sr-only'}>{description}</DialogDescription></DialogHeader>
+      <DialogHeader className="min-h-8 pr-12 text-left">
+        <DialogTitle className="text-2xl font-normal sm:font-serif">{heading}</DialogTitle>
+        <DialogDescription className={removing || editor.mode === 'fund' ? undefined : 'sr-only'}>{description}</DialogDescription>
+      </DialogHeader>
       <form className="grid min-w-0 gap-4" onSubmit={async event => {
         event.preventDefault()
-        if (pending || blocked) return
+        if (pending || blocked || receiptError) return
         const amountValue = parseVnd(amount)
         if (!removing && (amountValue === null || amountValue.length > 30 || (amountValue === '0' && editor.mode !== 'fund'))) {
           setInvalidAmount(true)
@@ -84,10 +92,22 @@ export function FinanceDialog({ editor, trip, close, updated }: {
         try {
           let result: Trip
           switch (editor.mode) {
-            case 'expense':
+            case 'expense': {
+              let upload
+              if (receipt) {
+                try {
+                  upload = await readPhoto(receipt)
+                } catch {
+                  setReceiptError(true)
+                  setPending(false)
+                  return
+                }
+              }
               result = await tripApi.saveExpense(trip.id, { title: title.trim(), amount: amountValue!, date: date || null, time, payerId: member,
-                splitMode: split, participantIds: split === 'all' ? [] : participants, notes: notes.trim(), activityId: activity || null }, revision, expense?.id)
+                splitMode: split, participantIds: split === 'all' ? [] : participants, notes: notes.trim(), activityId: activity || null,
+                ...(upload ? { receipt: upload } : {}) }, revision, expense?.id)
               break
+            }
             case 'fund': result = await tripApi.saveFund(trip.id, amountValue!, revision); break
             case 'contribution': result = await tripApi.saveContribution(trip.id, { memberId: member, kind, amount: amountValue!, date: date || null }, revision, contribution?.id); break
             case 'delete-expense': result = await tripApi.deleteExpense(trip.id, editor.item.id, revision); break
@@ -104,22 +124,24 @@ export function FinanceDialog({ editor, trip, close, updated }: {
         {removing && <p className="text-sm font-medium wrap-anywhere">{editor.mode === 'delete-expense' ? editor.item.title : editor.item.memberName}</p>}
         {!removing && <fieldset disabled={pending} className="grid min-w-0 gap-3">
           {editor.mode === 'expense' && <Field id="finance-title" text={c.title}>
-            <Input id="finance-title" required maxLength={120} value={title} onChange={e => setTitle(e.target.value)} className="min-h-11" />
+            <Input id="finance-title" required maxLength={120} value={title} onChange={e => setTitle(e.target.value)} className="min-h-11 bg-card" />
           </Field>}
           {editor.mode === 'contribution' && <>
             <Field id="finance-member" text={c.member}><select id="finance-member" className={selectClass} required value={member} onChange={e => setMember(e.target.value)}>
               <option value="">{c.chooseMember}</option>{memberOptions.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
             </select></Field>
-            <Field id="finance-kind" text={c.kind}><select id="finance-kind" className={selectClass} value={kind} onChange={e => setKind(e.target.value === 'initial' ? 'initial' : 'additional')}>
-              <option value="additional">{c.additional}</option><option value="initial">{c.initial}</option>
-            </select></Field>
           </>}
           <Field id="finance-amount" text={c.amount}>
             <Input id="finance-amount" required inputMode="numeric" maxLength={80} value={amount}
               aria-invalid={invalidAmount || undefined} aria-describedby={invalidAmount ? 'finance-amount-error' : undefined}
-              onChange={e => { setAmount(e.target.value); setInvalidAmount(false) }} className="min-h-11" />
+              onChange={e => { setAmount(e.target.value); setInvalidAmount(false) }} className="min-h-11 bg-card" />
             {invalidAmount && <p id="finance-amount-error" role="alert" className="text-sm text-destructive">{c.invalidAmount}</p>}
           </Field>
+          {editor.mode === 'contribution' && <Field id="finance-kind" text={c.kind}>
+            <select id="finance-kind" className={selectClass} value={kind} onChange={e => setKind(e.target.value === 'initial' ? 'initial' : 'additional')}>
+              <option value="additional">{c.additional}</option><option value="initial">{c.initial}</option>
+            </select>
+          </Field>}
           {editor.mode === 'expense' && <>
             <Field id="finance-member" text={c.payer}><select id="finance-member" required className={selectClass} value={member} onChange={e => setMember(e.target.value)}>
               <option value="">{c.chooseMember}</option>{memberOptions.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
@@ -136,9 +158,11 @@ export function FinanceDialog({ editor, trip, close, updated }: {
               </label>)}
             </fieldset>}
           </>}
-          {editor.mode !== 'fund' && <Field id="finance-date" text={c.date}><Input id="finance-date" type="date" className="min-h-11 min-w-0" value={date} onChange={e => setDate(e.target.value)} /></Field>}
+          {editor.mode !== 'fund' && <Field id="finance-date" text={c.date}><Input id="finance-date" type="date" className="min-h-11 min-w-0 bg-card" value={date} onChange={e => setDate(e.target.value)} /></Field>}
           {editor.mode === 'expense' && <>
-            <Field id="finance-time" text={c.time}><Input id="finance-time" type="time" className="min-h-11 min-w-0" value={time} onChange={e => setTime(e.target.value)} /></Field>
+            <Field id="finance-time" text={c.time}><Input id="finance-time" type="time" className="min-h-11 min-w-0 bg-card" value={time} onChange={e => setTime(e.target.value)} /></Field>
+            <PhotoPicker label={c.receipt} photo={receipt} invalid={receiptError}
+              onSelect={(file, invalid) => { setReceipt(file); setReceiptError(invalid) }} />
             {activities.length > 0 && <Field id="finance-activity" text={c.activity}><select id="finance-activity" className={selectClass} value={activity} onChange={e => setActivity(e.target.value)}>
               <option value="">{c.noActivity}</option>{activities.map(item => <option key={item.id} value={item.id}>{item.title}{item.date ? ' · ' + item.date : ''}</option>)}
             </select></Field>}
@@ -148,7 +172,7 @@ export function FinanceDialog({ editor, trip, close, updated }: {
         {error && <p role="alert" className="text-sm text-destructive">{t(error)}</p>}
         <DialogFooter className="flex-row justify-end">
           <DialogClose asChild><Button type="button" variant="outline" className="min-h-11" disabled={pending}>{t('cancel')}</Button></DialogClose>
-          <Button type="submit" variant={removing ? 'destructive' : 'default'} className="min-h-11" disabled={pending || blocked ||
+          <Button type="submit" variant={removing ? 'destructive' : 'default'} className="min-h-11" disabled={pending || blocked || receiptError ||
             (editor.mode === 'expense' && (!title.trim() || (split === 'selected' && participants.length === 0)))}>
             {pending ? c.pending : save}
           </Button>

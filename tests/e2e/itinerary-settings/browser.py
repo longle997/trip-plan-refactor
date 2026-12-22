@@ -98,8 +98,8 @@ def test_profile(playwright, browser, name, width, height, locale, labels):
         dialog = page.get_by_role("dialog")
 
         def open_tools():
-            toggle = page.get_by_role("button", name="Công cụ lịch trình", exact=True)
-            if width < 500 and toggle.get_attribute("aria-expanded") == "false":
+            toggle = page.get_by_role("button", name="Công cụ lịch trình" if width < 500 else "Itinerary tools", exact=True)
+            if toggle.get_attribute("aria-expanded") == "false":
                 toggle.click()
 
         button("all").click()
@@ -137,11 +137,18 @@ def test_profile(playwright, browser, name, width, height, locale, labels):
         button("all").click()
         expect(page.get_by_text("Chợ đêm · added without date", exact=True)).to_be_visible()
 
-        page.locator("li").filter(has_text="Chợ đêm · added without date").get_by_role("button", name=labels["edit"]).click()
+        added_row = page.locator("li").filter(has_text="Chợ đêm · added without date")
+
+        def edit_added():
+            if width < 768:
+                added_row.get_by_role("button", name="Thao tác: Chợ đêm · added without date", exact=True).click()
+            added_row.get_by_role("button", name=labels["edit"], exact=True).click()
+
+        edit_added()
         button("delete_activity").click()
         button("cancel").click()
         expect(page.get_by_text("Chợ đêm · added without date", exact=True)).to_be_visible()
-        page.locator("li").filter(has_text="Chợ đêm · added without date").get_by_role("button", name=labels["edit"]).click()
+        edit_added()
         button("delete_activity").click()
         button("delete").click()
         expect(page.get_by_text("Chợ đêm · added without date", exact=True)).to_have_count(0)

@@ -1,8 +1,8 @@
 export interface TripSummary {
   id: string
   title: string
-  startDate: string
-  endDate: string
+  startDate: string | null
+  endDate: string | null
 }
 
 export interface ListedTrip extends TripSummary {
@@ -11,8 +11,9 @@ export interface ListedTrip extends TripSummary {
 
 export interface TripDraft {
   title: string
-  startDate: string
-  endDate: string
+  startDate?: string
+  endDate?: string
+  itineraryMode?: ItineraryMode
 }
 
 export type DayPart = 'morning' | 'afternoon' | 'evening'
@@ -63,11 +64,12 @@ export type BuiltinSectionId = 'itinerary' | 'members' | 'lodging' | 'transport'
 export type SectionId = BuiltinSectionId | `${string}-${string}-${string}-${string}-${string}`
 export type EntryKind = 'lodging' | 'ride' | 'rental' | 'check-in' | 'food' | 'custom'
 export interface SectionEntryDraft {
+  photo?: PhotoUpload
   kind: EntryKind
   sectionId: SectionId | null
   values: Record<string, string>
 }
-export interface SectionEntry extends SectionEntryDraft { id: string }
+export interface SectionEntry extends Omit<SectionEntryDraft, 'photo'> { id: string }
 export interface CustomSection { id: SectionId; title: string; columns: ItineraryColumn[] }
 export type BuiltinColumnKind = 'lodging' | 'ride' | 'rental'
 export interface SectionData {
@@ -96,6 +98,12 @@ export interface Trip extends TripSummary {
 export interface EditorGrant {
   email: string
   status: 'pending' | 'active'
+  rosterMemberId?: string
+}
+
+export interface PhotoUpload {
+  mimeType: 'image/png' | 'image/jpeg' | 'image/gif' | 'image/webp'
+  dataBase64: string
 }
 
 export interface ExpenseDraft {
@@ -108,9 +116,10 @@ export interface ExpenseDraft {
   participantIds: string[]
   notes: string
   activityId: string | null
+  receipt?: PhotoUpload
 }
 
-export interface Expense extends ExpenseDraft { id: string; payerName: string }
+export interface Expense extends Omit<ExpenseDraft, 'receipt'> { id: string; payerName: string }
 export interface ContributionDraft {
   memberId: string
   kind: 'initial' | 'additional'
@@ -141,7 +150,7 @@ export interface Poll extends PollDraft {
 
 export interface TripAttachment {
   id: string
-  sheet: 'hotels' | 'foodPlaces' | 'expenses'
+  sheet: WorkbookAttachmentUpload['sheet'] | 'checkIns'
   entryId?: string | null
   expenseId?: string | null
   mimeType: 'image/png' | 'image/jpeg'
@@ -149,7 +158,7 @@ export interface TripAttachment {
 }
 
 export interface WorkbookAttachmentUpload {
-  sheet: TripAttachment['sheet']
+  sheet: 'hotels' | 'foodPlaces' | 'expenses'
   row: number
   mimeType: TripAttachment['mimeType']
   dataBase64: string

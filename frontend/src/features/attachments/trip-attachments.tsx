@@ -68,12 +68,14 @@ function ProtectedPicture({ item, tripId, viewKey, label }: {
   return <img src={src} alt={label} onError={() => setError(true)} className="max-h-96 w-full rounded-lg object-contain" />
 }
 
-export function EntryAttachments({ targetId, title, receipt = false }: { targetId: string; title: string; receipt?: boolean }) {
+export function EntryAttachments({ targetId, title, receipt = false, emptyLabel }: { targetId: string; title: string; receipt?: boolean; emptyLabel?: string }) {
   const scope = useContext(AttachmentContext)
   const { language } = useLanguage()
   if (!scope) return null
   const items = scope.items.filter(item => (receipt ? item.expenseId : item.entryId) === targetId)
-  if (!items.length) return null
+  if (!items.length) return emptyLabel
+    ? <span className="rounded-md bg-secondary px-2 py-1 text-xs text-muted-foreground">{emptyLabel}</span>
+    : null
   const label = receipt ? (language === 'vi' ? 'Hóa đơn' : 'Receipt')
     : (language === 'vi' ? `${items.length} ảnh` : `${items.length} ${items.length === 1 ? 'photo' : 'photos'}`)
   const Icon = receipt ? Paperclip : ImageIcon

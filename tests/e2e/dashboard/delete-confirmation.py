@@ -28,8 +28,7 @@ with sync_playwright() as pw:
             endpoint = origin + "/api" + path
             page.goto(origin + path, wait_until="domcontentloaded")
             expect(page.get_by_role("heading", name=title, exact=True)).to_be_visible()
-            if width < 640:
-                page.get_by_role("button", name="Công cụ lịch trình", exact=True).click()
+            page.get_by_role("button", name="Công cụ lịch trình", exact=True).click()
             settings = page.get_by_role("button", name="Cài đặt chuyến đi", exact=True)
             settings.click()
             dialog = page.get_by_role("dialog")

@@ -6,6 +6,7 @@ from uuid import UUID
 from pydantic import BaseModel, Field, StringConstraints, field_validator, model_validator
 
 from ..utils.calendar import IsoDate
+from .attachments import ManualPhotoInput
 from .common import RevisionCheck
 
 PositiveVnd = Annotated[str, StringConstraints(strict=True, strip_whitespace=False, pattern=r"^[1-9][0-9]{0,29}$")]
@@ -25,6 +26,7 @@ class ExpenseEdit(RevisionCheck):
     participant_ids: list[UUID] = Field(alias="participantIds")
     notes: Annotated[str, StringConstraints(max_length=500, pattern=r"^[^\x00]*$")] = ""
     activity_id: UUID | None = Field(default=None, alias="activityId")
+    receipt: ManualPhotoInput | None = None
 
     @model_validator(mode="after")
     def validate_split(self) -> Self:

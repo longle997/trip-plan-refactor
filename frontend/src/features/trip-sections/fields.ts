@@ -23,8 +23,8 @@ const forms: Record<EntryKind, Field[]> = {
   rental: [name, phone, location, { key: 'pickupDate', label: 'rentalPickup', type: 'date' }, { key: 'returnDate', label: 'rentalReturn', type: 'date' }],
   'check-in': [{ ...name, max: 160 }, location, { key: 'fee', label: 'visitFee', type: 'amount' }],
   food: [
-    name, location, { key: 'opens', label: 'foodOpens', type: 'time' }, { key: 'closes', label: 'foodCloses', type: 'time' },
-    { key: 'price', label: 'foodPrice', type: 'amount' },
+    name, location, { key: 'price', label: 'foodPrice', type: 'amount' },
+    { key: 'opens', label: 'foodOpens', type: 'time' }, { key: 'closes', label: 'foodCloses', type: 'time' },
     { key: 'eaten', label: 'foodEaten', choices: [{ value: 'yes', label: 'foodYes' }, { value: 'no', label: 'foodNo' }] },
   ],
   custom: [{ ...name, label: 'customEntryName' }],

@@ -6,7 +6,7 @@ from ..models.itinerary import Activity, ActivityDraft, ActivityEdit, DayEdit, I
 from ..models.itinerary import MemberEdit, SectionsEdit
 from ..models.navigation import Member
 from ..models.workbook import WorkbookImport
-from .attachments import prepare_workbook_attachments
+from .attachments import prepare_manual_photo, prepare_workbook_attachments
 from ..models.polls import BallotCast, PollEdit
 from ..models.workspace import BuiltinColumnKind, CustomSection, CustomSectionEdit, EntryEdit, SectionEntry
 from ..repositories.collaboration import AccessDenied, EditorRole
@@ -31,8 +31,9 @@ class ItineraryService:
         return list(self.repository.list_trips(owner_id))
 
     def create_trip(self, draft: TripDraft, owner_id: UUID) -> Trip:
-        summary = TripSummary(id=uuid4(), **draft.model_dump())
-        self.repository.create_trip(summary, owner_id)
+        summary = TripSummary(id=uuid4(), title=draft.title, start_date=draft.start_date,
+                              end_date=draft.end_date or draft.start_date)
+        self.repository.create_trip(summary, owner_id, draft.itinerary_mode)
         return self.get_trip(summary.id)
 
     def delete_trip(self, trip_id: UUID, owner_id: UUID, expected_revision: int) -> None:
@@ -75,9 +76,11 @@ class ItineraryService:
         self.repository.update_sections(trip_id, actor, draft.expected_revision, draft.sections)
 
     def save_section_entry(self, trip_id: UUID, actor: UUID, draft: EntryEdit, entry_id: UUID | None = None) -> None:
-        entry = SectionEntry(id=entry_id or uuid4(), **draft.model_dump(exclude={"expected_revision"}))
+        entry = SectionEntry(id=entry_id or uuid4(), **draft.model_dump(exclude={"expected_revision", "photo"}))
+        photo = draft.photo
         if not self.repository.save_section_entry(
             trip_id, actor, draft.expected_revision, entry, edit=entry_id is not None,
+            prepare_photo=(lambda: prepare_manual_photo(photo)) if photo is not None else None,
         ):
             raise NotFound("Workspace row or custom section not found.")
 
@@ -100,7 +103,9 @@ class ItineraryService:
         self.repository.update_section_columns(trip_id, actor, kind, draft)
 
     def save_expense(self, trip: UUID, actor: UUID, draft: ExpenseEdit, expense: UUID | None = None) -> None:
-        if not self.repository.save_expense(trip, actor, expense or uuid4(), draft, edit=expense is not None):
+        if not self.repository.save_expense(
+            trip, actor, expense or uuid4(), draft, edit=expense is not None, prepare_receipt=prepare_manual_photo,
+        ):
             raise NotFound("Expense not found.")
 
     def delete_expense(self, trip: UUID, actor: UUID, expense: UUID, revision: int) -> None:

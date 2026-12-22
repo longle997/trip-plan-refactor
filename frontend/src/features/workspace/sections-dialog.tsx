@@ -7,14 +7,17 @@ import { sectionLabel } from './navigation'
 import { moveSection } from './sections'
 import { WorkspaceDialog } from './workspace-dialog'
 
-export function SectionsDialog({ initial, close, save, trip, create }: {
-  trip: Trip; create: () => void; initial: WorkspaceSection[]; close: () => void; save: (sections: WorkspaceSection[]) => Promise<void>
+export function SectionsDialog({ initial, close, save, trip, create, reorder }: {
+  trip: Trip; create: () => void; reorder: () => void; initial: WorkspaceSection[]; close: () => void; save: (sections: WorkspaceSection[]) => Promise<void>
 }) {
   const { t } = useLanguage()
   const [sections, setSections] = useState(initial)
   const noneVisible = !sections.some(section => section.visible)
   return <WorkspaceDialog title="manageSections" description="sectionSettingsHint" close={close} disabled={noneVisible} save={() => save(sections)}>
-    <Button type="button" variant="outline" className="min-h-11 w-fit" onClick={create}><Plus aria-hidden="true" />{t('addCustomSection')}</Button>
+    <div className="flex flex-wrap gap-2">
+      <Button type="button" variant="outline" className="min-h-11" onClick={create}><Plus aria-hidden="true" />{t('addSection')}</Button>
+      <Button type="button" variant="outline" className="min-h-11" onClick={reorder}>{t('reorderSections')}</Button>
+    </div>
     {sections.map((section, index) => <div key={section.id} className="flex flex-wrap items-center gap-2 rounded-lg border p-2">
       <span className="mr-auto font-semibold">{sectionLabel(trip, section.id, t)}</span>
       <label className="inline-flex min-h-11 items-center gap-2 px-1 text-sm">

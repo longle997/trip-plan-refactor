@@ -12,7 +12,19 @@ MAX_IMPORT_IMAGE_BYTES = 12_000_000
 MAX_IMPORT_ATTACHMENTS = 100
 MAX_IMAGE_BASE64_LENGTH = (MAX_IMAGE_BYTES + 2) // 3 * 4
 AttachmentSheet = Literal["hotels", "foodPlaces", "expenses"]
+StoredAttachmentSheet = Literal["hotels", "foodPlaces", "expenses", "checkIns"]
 ImageMime = Literal["image/png", "image/jpeg"]
+
+
+class ManualPhotoInput(RequestModel):
+    mime_type: Literal["image/png", "image/jpeg", "image/gif", "image/webp"] = Field(alias="mimeType")
+    data_base64: Annotated[str, StringConstraints(min_length=4, max_length=MAX_IMAGE_BASE64_LENGTH)] = Field(alias="dataBase64")
+
+
+@dataclass(frozen=True)
+class PreparedImage:
+    mime_type: ImageMime
+    data: bytes
 
 
 class WorkbookAttachmentInput(RequestModel):
@@ -26,7 +38,7 @@ class AttachmentMetadata(RequestModel):
     id: UUID
     entry_id: UUID | None = Field(alias="entryId")
     expense_id: UUID | None = Field(alias="expenseId")
-    sheet: AttachmentSheet
+    sheet: StoredAttachmentSheet
     mime_type: ImageMime = Field(alias="mimeType")
     size_bytes: int = Field(alias="sizeBytes")
 
@@ -37,6 +49,10 @@ class PreparedAttachment:
     row: int
     mime_type: ImageMime
     data: bytes
+
+
+class InvalidManualPhoto(ValueError):
+    """A selected image cannot be accepted."""
 
 
 class AttachmentError(Exception):

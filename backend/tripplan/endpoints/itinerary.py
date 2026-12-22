@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, Header, Request, Response
 
 from ..models.itinerary import MemberEdit, SectionsEdit
 from ..models.navigation import Member
-from ..models.collaboration import EditorChange, EditorGrant
+from ..models.collaboration import EditorChange, EditorGrant, EditorGrantRequest
 from ..models.itinerary import (
     AccessibleTrip, Activity, ActivityDraft, ActivityEdit, ConfirmDelete, DayEdit, ItineraryColumnsEdit, ItineraryImport, ItineraryPreferences, ListedTrip, Trip, TripAccess, TripDraft,
 )
@@ -195,17 +195,18 @@ def rotate_share_link(trip_id: UUID, service: Service, user: SignedIn) -> ShareL
     return ShareLink(key=service.rotate_share_key(trip_id, user.id))
 
 
-@router.get("/trips/{trip_id}/editors")
+@router.get("/trips/{trip_id}/editors", response_model_exclude_none=True)
 def list_editors(trip_id: UUID, collaboration: Collaborate, user: SignedIn) -> list[EditorGrant]:
     return collaboration.list_grants(trip_id, user)
 
 
-@router.post("/trips/{trip_id}/editors")
-def grant_editor(trip_id: UUID, body: EditorChange, collaboration: Collaborate, user: SignedIn) -> list[EditorGrant]:
-    return collaboration.change(trip_id, user, body.email, revoke=False)
+@router.post("/trips/{trip_id}/editors", response_model_exclude_none=True)
+def grant_editor(trip_id: UUID, body: EditorGrantRequest, collaboration: Collaborate, user: SignedIn) -> list[EditorGrant]:
+    return collaboration.change(trip_id, user, body.email, revoke=False,
+                                with_roster="roster_member_id" in body.model_fields_set, member_id=body.roster_member_id)
 
 
-@router.delete("/trips/{trip_id}/editors")
+@router.delete("/trips/{trip_id}/editors", response_model_exclude_none=True)
 def revoke_editor(trip_id: UUID, body: EditorChange, collaboration: Collaborate, user: SignedIn) -> list[EditorGrant]:
     return collaboration.change(trip_id, user, body.email, revoke=True)
 

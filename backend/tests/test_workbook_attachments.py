@@ -137,9 +137,44 @@ class WorkbookAttachmentTests(TestCase):
         self.assertEqual(self.owner.get(listing_path + "/" + asset["id"]).raise_for_status().content, self.png)
 
         self.import_workbook({"hotels": []}, []).raise_for_status()
-        self.assertEqual(migrate(database, 13, downgrade_only=True), VERSIONS[:-1])
-        self.assertEqual(migrate(database, 14), VERSIONS)
+        self.assertEqual(migrate(database, 13, downgrade_only=True), VERSIONS[:13])
+        self.assertEqual(migrate(database, VERSIONS[-1]), VERSIONS)
         self.assertEqual(self.owner.get(listing_path).raise_for_status().json(), [])
+
+    def test_manual_checkin_photo_is_private_and_prevents_loss_on_rollback(self):
+        database = PostgresDatabase(self.dsn)
+        endpoint = self.trip + "/section-entries"
+        revision = self.owner.get(self.trip).json()["revision"]
+        data = {
+            "kind": "check-in", "sectionId": None, "expectedRevision": revision,
+            "values": {"name": "Scenic stop", "location": "Da Lat"},
+            "photo": {"mimeType": "image/png", "dataBase64": base64.b64encode(self.png).decode("ascii")},
+        }
+        malformed = {**data, "photo": {**data["photo"], "dataBase64": "AAAA"}}
+        self.assertEqual(self.owner.post(endpoint, json=malformed).status_code, 422)
+        self.assertEqual(self.owner.get(self.trip).json()["revision"], revision)
+        created = self.owner.post(endpoint, json=data)
+        self.assertEqual(created.status_code, 201, created.text)
+        entry = created.json()["sectionData"]["entries"][0]
+        attachments = self.trip + "/attachments"
+        image = self.owner.get(attachments).raise_for_status().json()[0]
+        self.assertEqual((image["sheet"], image["entryId"]), ("checkIns", entry["id"]))
+        asset = attachments + "/" + image["id"]
+        self.assertEqual(self.guest.get(asset).status_code, 404)
+        key = self.owner.post(self.trip + "/share-link").raise_for_status().json()["key"]
+        headers = {"X-Trip-View-Key": key}
+        self.assertEqual(self.guest.get(asset, headers=headers).raise_for_status().content, self.png)
+        self.assertEqual(self.guest.post(endpoint, headers=headers, json=data).status_code, 401)
+        with self.assertRaisesRegex(RaiseException, "discard saved check-in photos"):
+            migrate(database, 14, downgrade_only=True)
+        self.assertEqual(status(database), VERSIONS)
+        now = self.owner.get(self.trip).json()["revision"]
+        self.owner.request("DELETE", endpoint + "/" + entry["id"], json={
+            "confirm": True, "expectedRevision": now,
+        }).raise_for_status()
+        self.assertEqual(self.owner.get(asset).status_code, 404)
+        self.assertEqual(migrate(database, 14, downgrade_only=True), VERSIONS[:14])
+        self.assertEqual(migrate(database, VERSIONS[-1]), VERSIONS)
 
     def test_invalid_attachment_or_missing_target_rolls_back_all_rows(self):
         before = self.owner.get(self.trip).raise_for_status().json()

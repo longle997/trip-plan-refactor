@@ -40,6 +40,75 @@ class FinanceTests(TestCase):
     def contribute(self, member, **extra):
         return {"memberId": member, "kind": "initial", "amount": "7", "date": "2027-02-12", **extra}
 
+    def test_manual_receipt_saved_atomically_and_scoped_to_the_expense(self):
+        from base64 import b64encode
+        from io import BytesIO
+
+        from PIL import Image
+
+        def upload(image_format, mime, colour):
+            buffer = BytesIO()
+            with Image.new("RGB", (12, 8), colour) as picture:
+                picture.save(buffer, format=image_format)
+            return {"mimeType": mime, "dataBase64": b64encode(buffer.getvalue()).decode("ascii")}
+
+        payer = self.member("An")
+        initial = self.snapshot()
+        first = self.write("POST", "/expenses", **self.expense(
+            payer, receipt=upload("GIF", "image/gif", "red"),
+        ))
+        self.assertEqual(first.status_code, 201, first.text[:450])
+        state = first.json()
+        identifier = state["finance"]["expenses"][0]["id"]
+        route = f"/expenses/{identifier}"
+        listing = self.client.get(self.path + "/attachments").raise_for_status().json()
+        self.assertEqual(len(listing), 1)
+        self.assertEqual(listing[0]["expenseId"], identifier)
+        self.assertEqual(listing[0]["mimeType"], "image/png")
+        attachment_path = self.path + "/attachments/" + listing[0]["id"]
+        picture = self.client.get(attachment_path).raise_for_status()
+        self.assertIn("no-store", picture.headers["cache-control"])
+        self.assertEqual(picture.headers["x-content-type-options"], "nosniff")
+        self.assertTrue(picture.content.startswith(b"\x89PNG\r\n\x1a\n"))
+        other_trip = self.client.post("/api/trips", json={
+            "title": "Another four-day trip", "startDate": "2027-02-12", "endDate": "2027-02-15",
+        }).raise_for_status().json()["id"]
+        self.assertEqual(self.client.get(f"/api/trips/{other_trip}/attachments/{listing[0]['id']}").status_code, 404)
+        png = upload("PNG", "image/png", "blue")
+        self.assertEqual(self.write("PUT", route, expectedRevision=initial["revision"], **self.expense(
+            payer, receipt=png,
+        )).status_code, 409)
+        malformed = self.write("PUT", route, **self.expense(
+            payer, amount="300", receipt={**png, "mimeType": "image/jpeg"},
+        ))
+        self.assertEqual(malformed.status_code, 422)
+        self.assertNotIn(png["dataBase64"], malformed.text)
+        wrong_format = self.write("PUT", route, **self.expense(
+            payer, receipt={**png, "mimeType": "image/svg+xml"},
+        ))
+        self.assertEqual(wrong_format.status_code, 422)
+        self.assertNotIn(png["dataBase64"], wrong_format.text)
+        self.assertEqual(self.snapshot(), state)
+        self.assertEqual(self.client.get(self.path + "/attachments").json(), listing)
+        self.write("PUT", route, **self.expense(payer, amount="11")).raise_for_status()
+        self.assertEqual(self.client.get(self.path + "/attachments").json(), listing)
+        self.write("PUT", route, **self.expense(payer, amount="12", receipt=png)).raise_for_status()
+        updated = self.client.get(self.path + "/attachments").json()
+        self.assertEqual(len(updated), 1)
+        self.assertNotEqual(updated[0]["id"], listing[0]["id"])
+        self.assertEqual(self.client.get(attachment_path).status_code, 404)
+        current = self.path + "/attachments/" + updated[0]["id"]
+        key = self.client.post(self.path + "/share-link").raise_for_status().json()["key"]
+        with TestClient(self.client.app, base_url="http://localhost", client=("127.0.0.1", 0)) as viewer:
+            self.assertEqual(viewer.get(current).status_code, 404)
+            share_header = {"X-Trip-View-Key": key}
+            self.assertEqual(viewer.get(current, headers=share_header).status_code, 200)
+            self.assertEqual(viewer.put(self.path + route, headers=share_header, json=self.expense(
+                payer, receipt=png, expectedRevision=self.snapshot()["revision"],
+            )).status_code, 401)
+        self.write("DELETE", route, confirm=True).raise_for_status()
+        self.assertEqual(self.client.get(self.path + "/attachments").json(), [])
+
     def test_exact_totals_and_remainder_conservation_above_js_safe_range(self):
         blank = self.snapshot()
         self.assertEqual(blank["sections"][2], {"id":"expenses","visible":True})

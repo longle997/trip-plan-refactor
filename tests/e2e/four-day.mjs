@@ -158,13 +158,21 @@ try {
           return selected.getBoundingClientRect().right <= strip.getBoundingClientRect().right + 1
         })
       }
-      await button('Edit activity').click()
+      const editingTrigger = () => page.getByRole('button', { name: /^Actions: / }).first()
+      const editVisibleActivity = async () => {
+        if (profile.isMobile) await editingTrigger().click()
+        await button('Edit activity').click()
+      }
+      await editVisibleActivity()
       await modal.locator('#activity-notes').fill('Arrive 45 minutes early')
       const updated = wait('PUT', /\/activities\/[^/]+$/)
       await button('Save activity', modal).click()
       assert.equal((await verify(updated, 200)).notes, 'Arrive 45 minutes early')
       await modal.waitFor({ state: 'hidden' })
-      await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Edit activity', null, { timeout: 3500 })
+      await page.waitForFunction(mobile => {
+        const name = document.activeElement?.getAttribute('aria-label')
+        return mobile ? name?.startsWith('Actions: ') : name === 'Edit activity'
+      }, profile.isMobile, { timeout: 3500 })
       const restored = wait('GET', new RegExp('^' + tripsPath + '/' + initial.id + '$'))
       await page.reload()
       const persisted = await verify(restored, 200)
@@ -176,7 +184,7 @@ try {
 
       // A second request saves after the form opens. The stale browser edit
       // must not overwrite it or dismiss the editor and lose the user's draft.
-      await button('Edit activity').click()
+      await editVisibleActivity()
       await modal.locator('#activity-notes').fill('Unsaved conflicting note')
       const firstDay = persisted.days[0]
       const row = firstDay.activities[0]

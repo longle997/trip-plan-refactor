@@ -1,6 +1,6 @@
 from unittest import TestCase
 
-from psycopg.errors import RaiseException, UndefinedTable
+from psycopg.errors import CheckViolation, RaiseException, UndefinedTable
 
 from pg_fixture import create_schema
 from tripplan.migrate import VERSIONS, migrate, require_current, status
@@ -68,6 +68,21 @@ class MigrationTests(TestCase):
         with self.assertRaisesRegex(RaiseException, "not representable"):
             migrate(db, 4)
         self.assertEqual(status(db), (1, 2, 3, 4, 5))
+
+    def test_trip_dates_migration_preserves_undated_trips_on_failed_rollback(self):
+        db = PostgresDatabase(create_schema(self))
+        with self.assertRaises(CheckViolation), db.connect() as conn:
+            conn.execute("""INSERT INTO trips (id, title, start_date)
+                             VALUES ('10000000-0000-0000-0000-000000000006', 'Partial', '2027-01-01')""")
+        with db.connect() as conn:
+            conn.execute("""INSERT INTO trips (id, title)
+                             VALUES ('10000000-0000-0000-0000-000000000006', 'Undated')""")
+        with self.assertRaisesRegex(RaiseException, "saved undated trips"):
+            migrate(db, 16)
+        self.assertEqual(status(db), VERSIONS)
+        with db.connect() as conn:
+            row = conn.execute("SELECT title, start_date, end_date FROM trips").fetchone()
+        self.assertEqual(row, {"title": "Undated", "start_date": None, "end_date": None})
 
     def test_downgrade_refuses_to_discard_an_explicit_day_part(self):
         db = PostgresDatabase(create_schema(self))

@@ -17,13 +17,21 @@ ActivityTitle = Annotated[str, StringConstraints(min_length=1, max_length=160, p
 TimeText = Annotated[str, StringConstraints(pattern=r"^$|^([01][0-9]|2[0-3]):[0-5][0-9]$")]
 
 
+ItineraryMode = Literal["grouped", "chronological"]
+
+
 class TripDraft(RequestModel):
     title: TripTitle
-    start_date: IsoDate = Field(alias="startDate")
-    end_date: IsoDate = Field(alias="endDate")
+    start_date: IsoDate | None = Field(default=None, alias="startDate")
+    end_date: IsoDate | None = Field(default=None, alias="endDate")
+    itinerary_mode: ItineraryMode = Field(default="grouped", alias="itineraryMode")
 
     @model_validator(mode="after")
     def validate_range(self) -> Self:
+        if self.end_date is None:
+            return self
+        if self.start_date is None:
+            raise ValueError("An end date requires a start date.")
         length = (self.end_date - self.start_date).days + 1
         if not 1 <= length <= 366:
             raise ValueError("A trip must span 1 to 366 calendar days.")
@@ -77,9 +85,6 @@ class ItineraryColumnsEdit(RevisionCheck):
         return self
 
 
-ItineraryMode = Literal["grouped", "chronological"]
-
-
 class ItineraryPreferences(RevisionCheck):
     title: TripTitle
     itinerary_mode: ItineraryMode = Field(alias="itineraryMode")
@@ -104,8 +109,8 @@ class Activity(ActivityDraft):
 class TripSummary(BaseModel):
     id: UUID
     title: str
-    start_date: date = Field(serialization_alias="startDate")
-    end_date: date = Field(serialization_alias="endDate")
+    start_date: date | None = Field(serialization_alias="startDate")
+    end_date: date | None = Field(serialization_alias="endDate")
 
 
 class ListedTrip(TripSummary):

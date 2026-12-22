@@ -38,6 +38,16 @@ class IdentityTests(TestCase):
         self.active = False
         self.assertIsNone(self.identity.user_id(self.token))
 
+    def test_account_display_name_is_optional_and_only_for_presentation(self):
+        self.user["user_metadata"] = {"full_name": "  Gia\x00 Linh  ", "role": "owner"}
+        actor = self.identity.principal(self.token)
+        self.assertEqual(actor.display_name, "Gia Linh")
+        self.assertEqual(actor.id, self.user_id)
+        self.user["user_metadata"] = {"name": "A" * 200}
+        self.assertEqual(len(self.identity.principal(self.token).display_name), 120)
+        self.user["user_metadata"] = {"name": []}
+        self.assertIsNone(self.identity.principal(self.token).display_name)
+
     def test_unverified_or_mismatched_account_is_not_authorized(self):
         self.user["email_confirmed_at"] = None
         self.assertIsNone(self.identity.user_id(self.token))

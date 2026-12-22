@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react'
-import { ArrowUpRight, ChevronDown, MapPin } from 'lucide-react'
+import { ArrowUpRight, ChevronDown, MapPin, Plus } from 'lucide-react'
 import cover from '@/shared/assets/dalat-cover.png'
 import { SessionButton } from '@/features/session/session-button'
 import { ShareTripDialog } from '@/features/sharing/share-trip-dialog'
@@ -36,7 +36,10 @@ function MemberStack({ members }: { members: Member[] }) {
   </div>
 }
 
-export function TripHeading({ trip, manage }: { trip: Trip; manage?: (trigger: HTMLButtonElement) => void }) {
+export function TripHeading({ trip, manage, add, reorder }: {
+  trip: Trip; manage?: (trigger: HTMLButtonElement) => void
+  add?: (trigger: HTMLButtonElement) => void; reorder?: (trigger: HTMLButtonElement) => void
+}) {
   const { t, locale } = useLanguage()
   const count = new Intl.NumberFormat(locale).format(trip.members.length)
   const coverStyle = { '--trip-cover': `linear-gradient(0deg,#faead1 0%,#faead100 33%),url(${cover})` } as CSSProperties
@@ -81,6 +84,10 @@ export function TripHeading({ trip, manage }: { trip: Trip; manage?: (trigger: H
         {trip.access !== 'owner' && <p className="mt-2 w-fit rounded-md bg-card px-2.5 py-1 text-xs font-semibold">{t(trip.access === 'viewer' ? 'readOnly' : 'editorAccess')}</p>}
       </div>
       <MemberStack members={trip.members} />
+      {add && reorder && <div className="absolute right-6 bottom-2 hidden items-center gap-1 lg:flex">
+        <Button variant="ghost" size="sm" onClick={event => add(event.currentTarget)}><Plus aria-hidden="true" />{t('addSection')}</Button>
+        <Button variant="ghost" size="sm" onClick={event => reorder(event.currentTarget)}>{t('reorderSections')}</Button>
+      </div>}
     </section>
   </div>
 }

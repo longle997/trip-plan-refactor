@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import { ChevronDown, Pencil, Phone, Plus, Trash2, UserRound, UsersRound } from 'lucide-react'
+import { tripApi } from '@/shared/lib/api'
 import type { Member, MemberDraft, Trip } from '@/shared/lib/contracts'
 import { cn } from '@/shared/lib/utils'
 import { useLanguage } from '@/shared/lib/i18n'
@@ -19,20 +20,67 @@ function MemberInitial({ name, alternate }: { name: string; alternate: boolean }
 
 type MemberEditor = { member?: Member; remove?: boolean; revision: number }
 
-function MemberDialog({ editor, close, save, remove }: {
+function MemberDialog({ editor, close, save, remove, roster, grant }: {
   editor: MemberEditor; close: () => void; save: (draft: MemberDraft) => Promise<void>; remove: () => Promise<void>
+  roster: Member[]; grant?: (email: string, rosterMemberId: string | null) => Promise<void>
 }) {
   const { t } = useLanguage()
   const [name, setName] = useState(editor.member?.name ?? '')
   const [phone, setPhone] = useState(editor.member?.phone ?? '')
+  const [kind, setKind] = useState<'guest' | 'editor'>('guest')
+  const [email, setEmail] = useState('')
+  const [rosterId, setRosterId] = useState('')
+  const adding = !editor.member
+  const editorMode = adding && kind === 'editor' && Boolean(grant)
   if (editor.remove) return <WorkspaceDialog destructive title="removeMember" description="confirmMemberRemoval"
     submitLabel="removeMember" close={close} save={remove}><p className="font-semibold wrap-break-word">{editor.member?.name}</p></WorkspaceDialog>
-  return <WorkspaceDialog title={editor.member ? 'editMember' : 'addMember'} description="rosterDescription"
-    close={close} disabled={!name.trim()} save={() => save({ name: name.trim(), phone: phone.trim() })}>
-    <Label htmlFor="roster-name">{t('memberName')}</Label>
-    <Input id="roster-name" required maxLength={120} value={name} onChange={event => setName(event.target.value)} />
-    <Label htmlFor="roster-phone">{t('memberPhone')}</Label>
-    <Input id="roster-phone" type="tel" maxLength={40} value={phone} onChange={event => setPhone(event.target.value)} />
+  const marker = <span className="text-destructive" aria-hidden="true">*</span>
+  const optional = <span className="font-normal" aria-hidden="true">· {t('optionalField')}</span>
+  const labelClass = "gap-1 text-xs font-semibold text-muted-foreground"
+  return <WorkspaceDialog title={adding ? 'addMember' : 'editMember'} description="rosterDescription"
+    hideDescription={adding} submitLabel={editorMode ? 'memberGrant' : adding ? 'addMember' : 'saveSettings'}
+    submitIcon={adding ? <Plus aria-hidden="true" /> : undefined}
+    close={close} disabled={editorMode ? !email.trim() : !name.trim()}
+    save={() => editorMode && grant ? grant(email.trim(), rosterId || null) : save({ name: name.trim(), phone: phone.trim() })}>
+    {adding && grant && <div role="group" aria-label={t('memberKind')}
+      className="grid grid-cols-2 gap-1 rounded-lg border border-border-subtle bg-muted/60 p-1">
+      {(['guest', 'editor'] as const).map(choice => {
+        const Icon = choice === 'guest' ? UsersRound : Pencil
+        return <Button key={choice} type="button" variant="ghost" aria-pressed={kind === choice}
+          className={cn('min-h-11 min-w-0 px-1.5 text-xs font-semibold sm:text-sm',
+            kind === choice ? 'bg-secondary text-primary' : 'text-muted-foreground')}
+          onClick={() => setKind(choice)}><Icon aria-hidden="true" />{t(choice === 'guest' ? 'memberGuest' : 'memberEditor')}</Button>
+      })}
+    </div>}
+    {adding && <p className="pb-1 text-sm text-muted-foreground">{t(editorMode ? 'memberEditorHint' : 'memberGuestHint')}</p>}
+    {editorMode ? <>
+      <div className="grid gap-1.5">
+        <Label htmlFor="member-editor-email" className={labelClass}>{t('memberEditorEmail')}{marker}</Label>
+        <Input id="member-editor-email" type="email" autoComplete="email" required maxLength={254} className="min-h-11"
+          placeholder={t('memberEmailSample')} value={email} onChange={event => setEmail(event.target.value)} />
+      </div>
+      <p className="text-xs text-muted-foreground">{t('memberEditorNameHint')}</p>
+      {!!roster.length && <>
+        <div className="grid gap-1.5">
+          <Label htmlFor="member-roster-link" className={labelClass}>{t('memberRosterLink')}{optional}</Label>
+          <select id="member-roster-link" className="min-h-11 min-w-0 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:ring-2 focus-visible:ring-ring"
+            value={rosterId} onChange={event => setRosterId(event.target.value)}>
+            <option value="">{t('memberNewRoster')}</option>
+            {roster.map(member => <option key={member.id} value={member.id}>{member.name}</option>)}
+          </select>
+        </div>
+        <p className="text-xs text-muted-foreground">{t('memberRosterLinkHint')}</p>
+      </>}
+    </> : <>
+      <div className="grid gap-1.5">
+        <Label htmlFor="roster-name" className={labelClass}>{t(adding ? 'guestMemberName' : 'memberName')}{adding && marker}</Label>
+        <Input id="roster-name" required maxLength={120} className="min-h-11" value={name} onChange={event => setName(event.target.value)} />
+      </div>
+      <div className="grid gap-1.5">
+        <Label htmlFor="roster-phone" className={labelClass}>{t(adding ? 'guestMemberPhone' : 'memberPhone')}{adding && optional}</Label>
+        <Input id="roster-phone" type="tel" maxLength={40} className="min-h-11" value={phone} onChange={event => setPhone(event.target.value)} />
+      </div>
+    </>}
   </WorkspaceDialog>
 }
 
@@ -44,11 +92,13 @@ export function Members({ trip, save, remove }: {
   const { t, locale } = useLanguage()
   const numberFormat = new Intl.NumberFormat(locale)
   const [editor, setEditor] = useState<MemberEditor>()
+  const [granted, setGranted] = useState(false)
   const trigger = useRef<HTMLButtonElement | null>(null)
   const add = useRef<HTMLButtonElement>(null)
   const canEdit = trip.access !== 'viewer'
   function open(button: HTMLButtonElement, member?: Member, remove?: boolean) {
     trigger.current = button
+    setGranted(false)
     setEditor({ member, remove, revision: trip.revision })
   }
   function close() {
@@ -71,6 +121,7 @@ export function Members({ trip, save, remove }: {
           <p className="mt-1 text-sm text-muted-foreground">{t(canEdit ? 'memberRosterSubtitle' : 'memberContactHidden')}</p></div>
         {canEdit && <WorkspaceActionBar><Button ref={add} type="button" className="min-h-11 w-full text-xs md:w-auto md:text-sm" onClick={event => open(event.currentTarget)}><Plus aria-hidden="true" />{t('addMember')}</Button></WorkspaceActionBar>}
       </div>
+      {granted && <p role="status" className="text-sm text-muted-foreground">{t('editorSaved')}</p>}
       {!trip.members.length && <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">{t('rosterEmpty')}</p>}
       {!!trip.members.length && <>
         <div className="mt-3 hidden overflow-hidden rounded-lg border border-border-subtle md:block">
@@ -115,7 +166,11 @@ export function Members({ trip, save, remove }: {
           </details>}
         </li>)}</ul>
       </>}
-      {canEdit && editor && <MemberDialog editor={editor} close={close}
+      {canEdit && editor && <MemberDialog editor={editor} close={close} roster={trip.members}
+        grant={trip.access === 'owner' ? async (email, member) => {
+          await tripApi.changeEditor(trip.id, email, false, member)
+          setGranted(true)
+        } : undefined}
         save={draft => save(draft, editor.revision, editor.member?.id)}
         remove={async () => { if (editor.member) await remove(editor.member.id, editor.revision) }} />}
     </CardContent>

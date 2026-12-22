@@ -46,6 +46,51 @@ class WorkspaceSectionTests(TestCase):
             endpoint + "/" + section, json=payload
         )
 
+    def test_manual_photos_attach_to_supported_entries(self):
+        from base64 import b64encode
+        from io import BytesIO
+
+        from PIL import Image
+
+        with BytesIO() as buffer:
+            with Image.new("RGB", (8, 8), "blue") as picture:
+                picture.save(buffer, format="WEBP")
+            encoded = b64encode(buffer.getvalue()).decode("ascii")
+        upload = {"mimeType": "image/webp", "dataBase64": encoded}
+        route = self.path + "/section-entries"
+        initial = self.snapshot()
+        for kind, values in (("lodging", {"name": "Nhà Mây", "location": "Đà Lạt"}),
+                             ("food", {"name": "Bánh căn", "eaten": "no"})):
+            with self.subTest(kind=kind):
+                saved = self.owner.post(route, json={
+                    "kind": kind, "sectionId": None, "values": values, "photo": upload, "expectedRevision": self.snapshot()["revision"],
+                })
+                self.assertEqual(saved.status_code, 201, saved.text[:450])
+                entry = saved.json()["sectionData"]["entries"][-1]
+                self.assertNotIn("photo", entry)
+                attachments = self.owner.get(self.path + "/attachments").json()
+                first = next(a for a in attachments if a["entryId"] == entry["id"])
+                self.assertEqual(first["mimeType"], "image/png")
+                self.assertEqual(first["sheet"], "hotels" if kind == "lodging" else "foodPlaces")
+                stale = self.owner.put(route + "/" + entry["id"], json={
+                    "kind": kind, "sectionId": None, "values": values, "photo": upload, "expectedRevision": initial["revision"],
+                })
+                self.assertEqual(stale.status_code, 409)
+                self.assertEqual(self.owner.get(self.path + "/attachments").json(), attachments)
+                self.owner.put(route + "/" + entry["id"], json={
+                    "kind": kind, "sectionId": None, "values": values, "photo": upload, "expectedRevision": self.snapshot()["revision"],
+                }).raise_for_status()
+                updated = self.owner.get(self.path + "/attachments").json()
+                self.assertIn(first, updated)
+                self.assertEqual(len([item for item in updated if item["entryId"] == entry["id"]]), 2)
+        state = self.snapshot()
+        unsupported = self.owner.post(route, json={
+            "kind": "rental", "sectionId": None, "values": {"name": "Xe máy"}, "photo": upload, "expectedRevision": state["revision"],
+        })
+        self.assertEqual(unsupported.status_code, 422)
+        self.assertNotIn(encoded, unsupported.text)
+        self.assertEqual(self.snapshot(), state)
+
     def test_default_sections_and_built_in_crud_with_persistence(self):
         blank = self.snapshot()
         self.assertEqual(blank["sectionData"], {"entries": [], "customSections": [], "builtinColumns": {}})

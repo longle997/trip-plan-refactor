@@ -11,12 +11,12 @@ from psycopg.types.json import Jsonb
 from ..models.itinerary import Activity, Day, ImportMode, ItineraryColumn, ListedTrip, ItineraryColumnsEdit, ItineraryMode, ItineraryPreferences, TripAccess, TripSummary
 from ..models.finance import ContributionEdit, ExpenseEdit, FundEdit
 from ..models.navigation import Member, Section
-from ..models.attachments import AttachmentError, PreparedAttachment, WorkbookAttachmentInput
+from ..models.attachments import AttachmentError, ManualPhotoInput, PreparedAttachment, PreparedImage, WorkbookAttachmentInput
 from ..models.workbook import WorkbookImport
 from ..models.polls import BallotCast, Poll, PollEdit
 from ..models.workspace import BuiltinColumnKind, CustomSection, SectionData, SectionEntry
 from ..utils.calendar import inclusive_dates
-from .attachments import write_workbook_attachments
+from .attachments import append_section_photo, write_expense_receipt, write_workbook_attachments
 from .collaboration import AccessDenied, EditorRole, lock_for, role_for
 from .database import PostgresDatabase
 from .finance import (
@@ -54,20 +54,26 @@ class ItineraryRepository(Protocol):
     def delete_poll(self, trip: UUID, actor: UUID, poll: UUID, revision: int) -> bool: ...
     def cast_poll_ballot(self, trip: UUID, actor: UUID, poll: UUID, draft: BallotCast) -> bool: ...
     def reset_poll_ballot(self, trip: UUID, actor: UUID, poll: UUID, member: UUID, revision: int) -> bool: ...
-    def save_expense(self, trip: UUID, actor: UUID, expense: UUID, draft: ExpenseEdit, *, edit: bool) -> bool: ...
+    def save_expense(
+        self, trip: UUID, actor: UUID, expense: UUID, draft: ExpenseEdit, *, edit: bool,
+        prepare_receipt: Callable[[ManualPhotoInput], PreparedImage],
+    ) -> bool: ...
     def delete_expense(self, trip: UUID, actor: UUID, expense: UUID, revision: int) -> bool: ...
     def save_fund(self, trip: UUID, actor: UUID, draft: FundEdit) -> None: ...
     def save_contribution(self, trip: UUID, actor: UUID, contribution: UUID, draft: ContributionEdit, *, edit: bool) -> bool: ...
     def delete_contribution(self, trip: UUID, actor: UUID, contribution: UUID, revision: int) -> bool: ...
     def update_section_columns(self, trip_id: UUID, actor: UUID, kind: BuiltinColumnKind, draft: ItineraryColumnsEdit) -> None: ...
-    def save_section_entry(self, trip_id: UUID, actor: UUID, revision: int, entry: SectionEntry, *, edit: bool) -> bool: ...
+    def save_section_entry(
+        self, trip_id: UUID, actor: UUID, revision: int, entry: SectionEntry, *, edit: bool,
+        prepare_photo: Callable[[], PreparedImage] | None = None,
+    ) -> bool: ...
     def delete_section_entry(self, trip_id: UUID, actor: UUID, revision: int, entry_id: UUID) -> bool: ...
     def save_custom_section(self, trip_id: UUID, actor: UUID, revision: int, section: CustomSection, confirmed: list[UUID], *, edit: bool) -> bool: ...
     def save_member(self, trip_id: UUID, actor: UUID, revision: int, member: Member, *, edit: bool) -> bool: ...
     def delete_member(self, trip_id: UUID, actor: UUID, revision: int, member_id: UUID) -> bool: ...
     def update_sections(self, trip_id: UUID, actor: UUID, revision: int, sections: list[Section]) -> None: ...
     def list_trips(self, owner_id: UUID) -> Sequence[ListedTrip]: ...
-    def create_trip(self, trip: TripSummary, owner_id: UUID) -> None: ...
+    def create_trip(self, trip: TripSummary, owner_id: UUID, mode: ItineraryMode) -> None: ...
     def delete_trip(self, trip_id: UUID, owner_id: UUID, expected_revision: int) -> None: ...
     def editor_role(self, trip_id: UUID, actor: UUID) -> EditorRole | None: ...
     def accessible(self, trip_id: UUID, actor: UUID | None, digest: str | None) -> tuple[TripAccess, Snapshot]: ...
@@ -99,7 +105,7 @@ class PostgresItineraryRepository:
                      FROM trips t
                      WHERE t.owner_id = %(user)s OR (t.owner_id IS NOT NULL AND EXISTS
                        (SELECT 1 FROM trip_editor_grants g WHERE g.trip_id = t.id AND g.user_id = %(user)s))
-                     ORDER BY t.start_date DESC, t.title, t.id""",
+                     ORDER BY t.start_date DESC NULLS LAST, t.title, t.id""",
                 {"user": owner_id},
             ).fetchall()
         return [ListedTrip.model_validate(row) for row in rows]
@@ -111,15 +117,19 @@ class PostgresItineraryRepository:
                 raise RevisionConflict("The trip changed. Reload before deleting it.")
             conn.execute("DELETE FROM trips WHERE id = %s", (trip_id,))
 
-    def create_trip(self, trip: TripSummary, owner_id: UUID) -> None:
+    def create_trip(self, trip: TripSummary, owner_id: UUID, mode: ItineraryMode) -> None:
+        dates = (inclusive_dates(trip.start_date, trip.end_date)
+                 if trip.start_date is not None and trip.end_date is not None else (None,))
         with self.db.connect() as conn:
-            conn.execute("INSERT INTO trips (id, title, start_date, end_date, owner_id) VALUES (%s, %s, %s, %s, %s)",
-                         (trip.id, trip.title, trip.start_date, trip.end_date, owner_id))
+            conn.execute(
+                "INSERT INTO trips (id, title, start_date, end_date, owner_id, itinerary_mode) VALUES (%s, %s, %s, %s, %s, %s)",
+                (trip.id, trip.title, trip.start_date, trip.end_date, owner_id, mode),
+            )
             with conn.cursor() as cursor:
                 cursor.executemany(
                     "INSERT INTO itinerary_days (id, trip_id, date, position) VALUES (%s, %s, %s, %s)",
                     [(uuid4(), trip.id, day, position) for position, day in
-                     enumerate(inclusive_dates(trip.start_date, trip.end_date))],
+                     enumerate(dates)],
                 )
 
     def editor_role(self, trip_id: UUID, actor: UUID) -> EditorRole | None:
@@ -257,11 +267,14 @@ class PostgresItineraryRepository:
 
     def save_section_entry(
         self, trip_id: UUID, actor: UUID, revision: int, entry: SectionEntry, *, edit: bool,
+        prepare_photo: Callable[[], PreparedImage] | None = None,
     ) -> bool:
         with self.db.connect() as conn:
             self._lock_revision(conn, trip_id, actor, revision)
             saved = write_entry(conn, trip_id, entry, edit=edit)
             if saved:
+                if prepare_photo is not None:
+                    append_section_photo(conn, trip_id, entry.id, entry.kind, prepare_photo())
                 self._bump(conn, trip_id)
             return saved
 
@@ -291,11 +304,16 @@ class PostgresItineraryRepository:
             write_builtin_columns(conn, trip_id, kind, draft.columns, draft.confirm_removed_ids)
             self._bump(conn, trip_id)
 
-    def save_expense(self, trip: UUID, actor: UUID, expense: UUID, draft: ExpenseEdit, *, edit: bool) -> bool:
+    def save_expense(
+        self, trip: UUID, actor: UUID, expense: UUID, draft: ExpenseEdit, *, edit: bool,
+        prepare_receipt: Callable[[ManualPhotoInput], PreparedImage],
+    ) -> bool:
         with self.db.connect() as conn:
             self._lock_revision(conn, trip, actor, draft.expected_revision)
             if not write_expense(conn, trip, expense, draft, edit=edit):
                 return False
+            if draft.receipt is not None:
+                write_expense_receipt(conn, trip, expense, prepare_receipt(draft.receipt))
             self._bump(conn, trip, settlement_started=True)
             return True
 

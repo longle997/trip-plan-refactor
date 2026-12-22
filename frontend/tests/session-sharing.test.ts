@@ -57,10 +57,14 @@ test('editor controls send private membership requests, not viewer links', async
   })
   await tripApi.listEditors('my trip')
   await tripApi.changeEditor('my trip', 'test@example.test', false)
+  await tripApi.changeEditor('my trip', 'test@example.test', false, 'existing')
+  await tripApi.changeEditor('my trip', 'test@example.test', false, null)
   await tripApi.changeEditor('my trip', 'test@example.test', true)
   assert.deepEqual(calls.map(([url, options]) => [url, options?.method ?? 'GET', options?.body]), [
     ['/api/trips/my%20trip/editors', 'GET', undefined],
     ['/api/trips/my%20trip/editors', 'POST', '{"email":"test@example.test"}'],
+    ['/api/trips/my%20trip/editors', 'POST', '{"email":"test@example.test","rosterMemberId":"existing"}'],
+    ['/api/trips/my%20trip/editors', 'POST', '{"email":"test@example.test","rosterMemberId":null}'],
     ['/api/trips/my%20trip/editors', 'DELETE', '{"email":"test@example.test"}'],
   ])
   assert.ok(calls.every(([, options]) => new Headers(options?.headers).get('X-Trip-View-Key') === null))

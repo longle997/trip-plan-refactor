@@ -18,6 +18,7 @@ from .endpoints.session import router as session_router
 from .endpoints.workbook import router as workbook_router
 from .endpoints.local_access import LocalApiAccess, validate_frontend_origin
 from .migrate import require_current
+from .models.attachments import InvalidManualPhoto
 from .models.collaboration import Principal
 from .models.workspace_values import InvalidWorkspace
 from .repositories.attachments import AttachmentRepository
@@ -82,13 +83,18 @@ def create_app(dsn: str | None = None, *, identity: Identity | None = None) -> F
     @app.exception_handler(InvalidWorkspace)
     @app.exception_handler(InvalidFinance)
     @app.exception_handler(InvalidPoll)
-    async def handle_invalid_import(_request: Request, error: InvalidImport | InvalidDay | InvalidEditor | InvalidColumn | InvalidWorkspace | InvalidFinance | InvalidPoll) -> JSONResponse:
+    @app.exception_handler(InvalidManualPhoto)
+    async def handle_invalid_import(_request: Request, error: InvalidImport | InvalidDay | InvalidEditor | InvalidColumn | InvalidWorkspace | InvalidFinance | InvalidPoll | InvalidManualPhoto) -> JSONResponse:
         return JSONResponse({"detail": str(error)}, status_code=422)
 
     @app.exception_handler(RequestValidationError)
     async def handle_request_validation(request: Request, error: RequestValidationError) -> JSONResponse:
         route = request.scope.get("route")
-        if getattr(route, "path", None) != "/api/trips/{trip_id}/workbook-import":
+        if getattr(route, "path", None) not in {
+            "/api/trips/{trip_id}/workbook-import", "/api/trips/{trip_id}/expenses",
+            "/api/trips/{trip_id}/expenses/{expense_id}", "/api/trips/{trip_id}/section-entries",
+            "/api/trips/{trip_id}/section-entries/{entry_id}",
+        }:
             return await request_validation_exception_handler(request, error)
         detail = [{"loc": item["loc"], "type": item["type"]} for item in error.errors()]
         return JSONResponse({"detail": detail}, status_code=422)

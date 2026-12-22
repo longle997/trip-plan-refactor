@@ -4,6 +4,7 @@ from uuid import UUID
 from pydantic import BaseModel, Field, StringConstraints, model_validator
 
 from .columns import ColumnValue, ItineraryColumn
+from .attachments import ManualPhotoInput
 from .common import RequestModel, RevisionCheck
 
 
@@ -25,7 +26,13 @@ class EntryFields(RequestModel):
 
 
 class EntryEdit(EntryFields, RevisionCheck):
-    pass
+    photo: ManualPhotoInput | None = None
+
+    @model_validator(mode="after")
+    def validate_photo(self) -> Self:
+        if self.photo is not None and self.kind not in ("lodging", "food", "check-in"):
+            raise ValueError("Only lodging, food, and check-in entries can take a photo.")
+        return self
 
 
 class SectionEntry(BaseModel):

@@ -4,10 +4,10 @@ from uuid import UUID
 
 from ..models.attachments import (
     MAX_IMAGE_BYTES, MAX_IMPORT_ATTACHMENTS, MAX_IMPORT_IMAGE_BYTES, AttachmentError,
-    AttachmentMetadata, PreparedAttachment, WorkbookAttachmentInput,
+    AttachmentMetadata, InvalidManualPhoto, ManualPhotoInput, PreparedAttachment, PreparedImage, WorkbookAttachmentInput,
 )
 from ..repositories.attachments import AttachmentRepository
-from ..utils.raster_image import ImageTooLarge, decode_raster
+from ..utils.raster_image import ImageTooLarge, decode_raster, first_frame_as_png
 from ..utils.tokens import token_digest
 
 MAX_IMAGE_PIXELS = 16_000_000
@@ -35,6 +35,20 @@ def prepare_workbook_attachments(items: Sequence[WorkbookAttachmentInput]) -> li
         total += len(data)
         prepared.append(PreparedAttachment(item.sheet, item.row, item.mime_type, data))
     return prepared
+
+
+def prepare_manual_photo(item: ManualPhotoInput) -> PreparedImage:
+    try:
+        if item.mime_type in ("image/png", "image/jpeg"):
+            data = decode_raster(item.data_base64, item.mime_type, max_bytes=MAX_IMAGE_BYTES,
+                                 max_pixels=MAX_IMAGE_PIXELS)
+            return PreparedImage(item.mime_type, data)
+        return PreparedImage("image/png", first_frame_as_png(item.data_base64, item.mime_type,
+                             max_bytes=MAX_IMAGE_BYTES, max_pixels=MAX_IMAGE_PIXELS))
+    except ImageTooLarge:
+        raise InvalidManualPhoto("The photo exceeds the image size limit.") from None
+    except ValueError:
+        raise InvalidManualPhoto("The photo could not be read.") from None
 
 
 class AttachmentService:

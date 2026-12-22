@@ -29,7 +29,7 @@ const panelInfo = {
   custom: { icon: Table2, title: 'customEntryName', description: 'customDescription' },
 } as const
 
-type Editing = { entry?: SectionEntry; revision: number; remove?: boolean; prefillName?: string }
+type Editing = { entry?: SectionEntry; revision: number; remove?: boolean; photoOnly?: boolean; prefillName?: string }
 export type SectionEntryPrefill = { kind: 'lodging' | 'ride' | 'rental'; name: string }
 
 export function CustomTitleEditor({ trip, custom, close, updated }: {
@@ -127,6 +127,11 @@ export function SectionPanel({ active, trip, updated, initialEntry }: {
 
   function openRow(row: SectionEntry, button: HTMLElement, remove?: boolean) { open(button, row, remove) }
 
+  function openRowPhoto(row: SectionEntry, button: HTMLElement) {
+    trigger.current = button
+    setEditing({ entry: row, photoOnly: true, revision: trip.revision })
+  }
+
   function tools(mobile: boolean) {
     const buttonClass = mobile ? 'min-h-11 justify-start' : 'min-h-9 px-2.5 text-xs'
     return <>
@@ -193,13 +198,13 @@ export function SectionPanel({ active, trip, updated, initialEntry }: {
       </div>}
       {visible.length ? (favoriteKind
         ? <FavoriteCards rows={visible} kind={favoriteKind} editable={editable} edit={openRow} />
-        : <SectionRows rows={visible} fields={fields} kind={kind} editable={editable} edit={openRow} />)
+        : <SectionRows rows={visible} fields={fields} kind={kind} editable={editable} edit={openRow} addPhoto={openRowPhoto} />)
         : <p role="status" className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">{t(rows.length ? 'sectionNoResults' : 'sectionEmpty')}</p>}
     </CardContent>
-    {editing && editable && <EntryEditor kind={kind} row={editing.entry} prefillName={editing.prefillName} fields={fields} close={close}
+    {editing && editable && <EntryEditor kind={kind} row={editing.entry} photoOnly={editing.photoOnly} prefillName={editing.prefillName} fields={fields} close={close}
       remove={editing.remove && editing.entry ? async () => updated(await tripApi.deleteSectionEntry(trip.id, editing.entry!.id, editing.revision)) : undefined}
-      save={async values => updated(await tripApi.saveSectionEntry(trip.id, {
-        kind, values, sectionId: definition?.id ?? null,
+      save={async (values, photo) => updated(await tripApi.saveSectionEntry(trip.id, {
+        kind, values, sectionId: definition?.id ?? null, ...(photo ? { photo } : {}),
       }, editing.revision, editing.entry?.id))} />}
     {definition && editable && rename && <CustomTitleEditor trip={trip} custom={definition} close={close} updated={updated} />}
     {editable && columns && <ColumnsDialog editor={{ columns: columns.values, revision: columns.revision }}

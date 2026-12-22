@@ -36,6 +36,30 @@ with sync_playwright() as pw:
                     }).ok
             page.goto(origin + path, wait_until="domcontentloaded")
             expect(page.get_by_role("heading", name=data["title"], exact=True)).to_be_visible()
+            tools = page.get_by_role("button", name="Công cụ lịch trình", exact=True)
+            settings = page.get_by_role("button", name="Cài đặt chuyến đi", exact=True)
+            expect(tools).to_be_visible()
+            expect(tools).to_have_attribute("aria-expanded", "false")
+            expect(settings).not_to_be_visible()
+            if width >= 768:
+                day_settings = page.get_by_role("button", name="Cài đặt ngày", exact=True)
+                add_day = page.get_by_role("button", name="Thêm ngày", exact=True)
+                expect(day_settings).to_be_visible()
+                assert abs(day_settings.bounding_box()["y"] - add_day.bounding_box()["y"]) < 2
+                assert page.locator("section").filter(has=page.get_by_text("Đến nơi và nhận phòng", exact=True)).last.bounding_box()["y"] < 460
+            else:
+                assert tools.bounding_box()["height"] >= 44
+            tools.press("Enter")
+            expect(tools).to_have_attribute("aria-expanded", "true")
+            expect(settings).to_be_visible()
+            expect(page.get_by_role("button", name="Nhập Excel", exact=True)).to_be_visible()
+            settings.press("Enter")
+            dialog = page.get_by_role("dialog")
+            expect(dialog.get_by_role("heading", name="Cài đặt chuyến đi", exact=True)).to_be_visible()
+            page.keyboard.press("Escape")
+            expect(settings).to_be_focused()
+            tools.press("Enter")
+            expect(settings).not_to_be_visible()
             action = page.get_by_role("link", name="Xem bản đồ", exact=True).first
             expect(action).to_be_visible()
             url = urlsplit(action.get_attribute("href"))

@@ -12,14 +12,14 @@ BASE, evidence, sign_in = shared["BASE"], shared["EVIDENCE"], shared["real_owner
 
 COPY = {
     "en": dict(signin="Sign in", password="Password", lodging="Lodging", transport="Transport", favors="Favorites",
-               add="Add lodging", name="Lodging", location="Location", phone="Phone", save="Save", edit="Edit entry",
+               add="Add lodging", name="Hotel name", location="Location", phone="Phone", save="Save", edit="Edit entry",
                remove="Delete entry", rental="Rentals", food="Food", search="Search", manage="Manage sections",
-               custom="Add custom section", custom_title="Section name", add_row="Add row", item="Item", cancel="Cancel",
+               custom="Add section", custom_title="Blank section name", custom_save="Add blank section", add_row="Add row", item="Item", cancel="Cancel",
                locale="Language", signout="Sign out", share="Share trip"),
     "vi": dict(signin="Đăng nhập", password="Mật khẩu", lodging="Khách sạn", transport="Di chuyển", favors="Yêu thích",
-               add="Thêm khách sạn", name="Khách sạn", location="Địa điểm", phone="Điện thoại", save="Lưu", edit="Sửa mục",
+               add="Thêm khách sạn", name="Tên khách sạn", location="Địa điểm", phone="Điện thoại", save="Lưu", edit="Sửa mục",
                remove="Xóa mục", rental="Xe thuê", food="Ăn uống", search="Tìm kiếm", manage="Quản lý mục",
-               custom="Thêm mục tùy chỉnh", custom_title="Tên mục", add_row="Thêm dòng", item="Mục", cancel="Hủy",
+               custom="Thêm mục", custom_title="Tên mục trống", custom_save="Thêm mục trống", add_row="Thêm dòng", item="Mục", cancel="Hủy",
                locale="Ngôn ngữ", signout="Đăng xuất", share="Chia sẻ chuyến đi"),
 }
 
@@ -89,7 +89,7 @@ def run(playwright, browser, width, height, locale, lang):
     dialog.get_by_label(label["location"], exact=True).fill("Xuân Hương")
     dialog.get_by_label(label["phone"], exact=True).fill("0700000001")
     dialog.get_by_label("Room type", exact=True).fill("Twin room")
-    dialog.get_by_role("button", name=label["save"], exact=True).click()
+    dialog.get_by_role("button", name=label["add"], exact=True).click()
     expect(text("Synthetic Hotel")).to_be_visible()
     page.screenshot(path=evidence / f"{profile}-lodging.png", animations="disabled")
     def entry_action(entry_name, key, *, card=False):
@@ -133,9 +133,9 @@ def run(playwright, browser, width, height, locale, lang):
     page.screenshot(path=evidence / f"{profile}-food.png", animations="disabled")
 
     button("manage").click()
-    button("custom").click()
+    dialog.get_by_role("button", name=label["custom"], exact=True).click()
     dialog.get_by_label(label["custom_title"], exact=True).fill("Trip checklist")
-    dialog.get_by_role("button", name=label["save"], exact=True).click()
+    dialog.get_by_role("button", name=label["custom_save"], exact=True).click()
     expect(page.get_by_role("heading", name="Trip checklist")).to_be_visible()
     section = api.get(endpoint).json()["sectionData"]["customSections"][0]
     columns = [{"id": str(uuid4()), "label": label_text, "kind": "text", "options": []}

@@ -40,6 +40,9 @@ def remove_member(conn: Connection[DictRow], trip_id: UUID, member_id: UUID) -> 
             AS referenced
         """, {"trip": trip_id, "member": member_id},
     ).fetchone()["referenced"]
+    # Removing a roster row never revokes the separately granted account access.
+    conn.execute("UPDATE trip_editor_grants SET roster_member_id = NULL WHERE trip_id = %s AND roster_member_id = %s",
+                 (trip_id, member_id))
     command = "UPDATE trip_members SET active = FALSE, phone = ''" if referenced else "DELETE FROM trip_members"
     return conn.execute(
         command + " WHERE trip_id = %s AND id = %s AND active", (trip_id, member_id),
