@@ -49,6 +49,7 @@ with sync_playwright() as pw:
             create.click()
             dialog = page.get_by_role("dialog")
             expect(dialog).to_be_visible()
+            dialog.evaluate("node => Promise.all(node.getAnimations().map(animation => animation.finished))")
             box = dialog.bounding_box()
             assert box is not None
             bottom = box["y"] + box["height"]

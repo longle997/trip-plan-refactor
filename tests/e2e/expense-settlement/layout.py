@@ -50,6 +50,7 @@ with sync_playwright() as pw:
                 opener = button(labels[kind])
                 opener.click()
                 expect(dialog.get_by_role("heading", name=labels[kind])).to_be_visible()
+                dialog.evaluate("node => Promise.all(node.getAnimations().map(animation => animation.finished))")
                 box = dialog.bounding_box()
                 if mobile:
                     assert box["width"] == width and abs(box["y"] + box["height"] - height) <= 1, box

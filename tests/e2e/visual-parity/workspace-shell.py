@@ -59,7 +59,7 @@ def check(pw, browser, width, height, lang):
     page.screenshot(path=evidence / f"shell-{width}-{lang}-itinerary.png", animations="disabled")
     share.click()
     dialog = page.get_by_role("dialog")
-    expect(dialog.get_by_role("heading", name=share_name, exact=True)).to_be_visible()
+    expect(dialog.get_by_role("heading", name="Liên kết chỉ xem" if vi else "Read-only link", exact=True)).to_be_visible()
     page.keyboard.press("Escape")
     expect(share).to_be_focused()
     nav.get_by_role("link", name=member_name, exact=True).click()

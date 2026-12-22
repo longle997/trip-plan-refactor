@@ -17,7 +17,7 @@ COPY = {
                custom="Add section", custom_title="Blank section name", custom_save="Add blank section", add_row="Add row", item="Item", cancel="Cancel",
                locale="Language", signout="Sign out", share="Share trip"),
     "vi": dict(signin="Đăng nhập", password="Mật khẩu", lodging="Khách sạn", transport="Di chuyển", favors="Yêu thích",
-               add="Thêm khách sạn", name="Tên khách sạn", location="Địa điểm", phone="Điện thoại", save="Lưu", edit="Sửa mục",
+               add="Thêm khách sạn", name="Tên khách sạn", location="Địa điểm", phone="Số điện thoại", save="Lưu", edit="Sửa mục",
                remove="Xóa mục", rental="Xe thuê", food="Ăn uống", search="Tìm kiếm", manage="Quản lý mục",
                custom="Thêm mục", custom_title="Tên mục trống", custom_save="Thêm mục trống", add_row="Thêm dòng", item="Mục", cancel="Hủy",
                locale="Ngôn ngữ", signout="Đăng xuất", share="Chia sẻ chuyến đi"),
@@ -85,10 +85,10 @@ def run(playwright, browser, width, height, locale, lang):
             }"""), (profile, control, "expanded mobile hit area")
     dialog = page.get_by_role("dialog")
     button("add").click()
-    dialog.get_by_label(label["name"], exact=True).fill("Synthetic Hotel")
-    dialog.get_by_label(label["location"], exact=True).fill("Xuân Hương")
-    dialog.get_by_label(label["phone"], exact=True).fill("0700000001")
-    dialog.get_by_label("Room type", exact=True).fill("Twin room")
+    dialog.get_by_role("textbox", name=label["name"], exact=True).fill("Synthetic Hotel")
+    dialog.get_by_role("textbox", name=label["location"], exact=True).fill("Xuân Hương")
+    dialog.get_by_role("textbox", name=label["phone"], exact=True).fill("0700000001")
+    dialog.get_by_role("textbox", name="Room type", exact=True).fill("Twin room")
     dialog.get_by_role("button", name=label["add"], exact=True).click()
     expect(text("Synthetic Hotel")).to_be_visible()
     page.screenshot(path=evidence / f"{profile}-lodging.png", animations="disabled")
@@ -105,7 +105,7 @@ def run(playwright, browser, width, height, locale, lang):
                 action.click()
 
     entry_action("Synthetic Hotel", "edit", card=True)
-    dialog.get_by_label(label["name"], exact=True).fill("Edited Hotel")
+    dialog.get_by_role("textbox", name=label["name"], exact=True).fill("Edited Hotel")
     dialog.get_by_role("button", name=label["save"], exact=True).click()
     expect(text("Edited Hotel")).to_be_visible()
     page.reload()
@@ -134,7 +134,7 @@ def run(playwright, browser, width, height, locale, lang):
 
     button("manage").click()
     dialog.get_by_role("button", name=label["custom"], exact=True).click()
-    dialog.get_by_label(label["custom_title"], exact=True).fill("Trip checklist")
+    dialog.get_by_role("textbox", name=label["custom_title"], exact=True).fill("Trip checklist")
     dialog.get_by_role("button", name=label["custom_save"], exact=True).click()
     expect(page.get_by_role("heading", name="Trip checklist")).to_be_visible()
     section = api.get(endpoint).json()["sectionData"]["customSections"][0]
@@ -148,8 +148,8 @@ def run(playwright, browser, width, height, locale, lang):
     assert update.ok
     page.reload()
     button("add_row").click()
-    dialog.get_by_label(label["item"], exact=True).fill("Pack a raincoat")
-    dialog.get_by_label("Extra details", exact=True).fill("Checked")
+    dialog.get_by_role("textbox", name=label["item"], exact=True).fill("Pack a raincoat")
+    dialog.get_by_role("textbox", name="Extra details", exact=True).fill("Checked")
     dialog.get_by_role("button", name=label["save"], exact=True).click()
     expect(text("Pack a raincoat")).to_be_visible()
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
@@ -158,7 +158,7 @@ def run(playwright, browser, width, height, locale, lang):
         grid = page.get_by_role("table").locator("..")
         assert grid.evaluate("(node) => node.scrollWidth > node.clientWidth")
     entry_action("Pack a raincoat", "edit")
-    expect(dialog.get_by_label("Extra details", exact=True)).to_have_value("Checked")
+    expect(dialog.get_by_role("textbox", name="Extra details", exact=True)).to_have_value("Checked")
     dialog.get_by_role("button", name=label["cancel"], exact=True).click()
 
 

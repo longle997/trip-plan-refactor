@@ -103,7 +103,8 @@ def run(playwright, browser, width, height, lang):
             dialog.locator("#section-value-mode").select_option("car")
             dialog.locator("#section-value-start").fill("08:00")
             dialog.locator("#section-value-pickup").fill("Synthetic pickup")
-        dialog.get_by_role("button", name=copy["add_activity" if category == "activity" else "save"], exact=True).click()
+        submit = {"activity": "add_activity", "hotel": "add_hotel"}.get(category, "save")
+        dialog.get_by_role("button", name=copy[submit], exact=True).click()
         expect(dialog).to_have_count(0)
 
         after = snapshot()
