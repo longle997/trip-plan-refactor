@@ -47,7 +47,7 @@ export function AddSectionDialog({ trip, close, save, updated, select }: Section
     if (created) select(created.id)
   }
 
-  return <WorkspaceDialog title="addSection" description="sectionSettingsHint" hideDescription sectionLayout="add"
+  return <WorkspaceDialog title="addSection" description="sectionSettingsHint" hideDescription layout="add-section"
     close={close} submitLabel="addBlankSection" submitIcon={<Plus aria-hidden="true" />}
     save={create} saveAlternative={openPreset} disabled={!title.trim()}>
     <div className="grid gap-2">
@@ -78,7 +78,7 @@ export function ReorderSectionsDialog({ trip, close, save }: SectionActionProps)
   const positionId = useId()
   const selectClass = 'min-h-11 w-full rounded-lg border border-input bg-card px-3 text-sm focus-visible:outline-2 focus-visible:outline-ring'
 
-  return <WorkspaceDialog title="reorderSections" description="sectionSettingsHint" hideDescription sectionLayout="reorder"
+  return <WorkspaceDialog title="reorderSections" description="sectionSettingsHint" hideDescription layout="focused"
     close={close} submitLabel="saveSections" disabled={!visible.length}
     save={async () => {
       if (from === to) return

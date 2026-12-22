@@ -12,3 +12,7 @@ The test checks desktop English (1280 × 720), touch-emulated mobile Vietnamese 
 ## Real Supabase regression
 
 For an actual Auth regression, use the same disposable loopback GoTrue, local SMTP, PostgreSQL, Vite Auth proxy, and dedicated read-only session lookup as the scripts under `frontend/scripts/auth-qa/`. Start the ordinary Auth-backed API, not the fixture-identity API above. Set `TRIPPLAN_QA_REAL_AUTH=1` and pass the **disposable** local `GOTRUE_JWT_SECRET` and loopback `TRIPPLAN_SUPABASE_AUTH_URL`. The test creates verified synthetic users only on that provider and signs in through the actual browser form. Never pass a production signing secret, service key, account, or database to this test.
+
+## Add Day, rename and dashboard dates
+
+`add-day-rename.py` takes the same setup and environment variables as `browser.py`. It checks the suggested date, a duplicate date, an undated day, the title-only rename and a stale rename, that dating an undated trip updates the dashboard, and that a viewer gets neither control.

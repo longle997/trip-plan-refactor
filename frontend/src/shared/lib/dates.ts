@@ -10,3 +10,14 @@ export function formatDate(date: string, locale: string) {
     ? new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' }).format(value)
     : date
 }
+
+// Day after the last itinerary day, skipping used dates; blank when that day is undated.
+export function nextTripDate(days: readonly { date: string | null }[]) {
+  const next = parseDate(days.at(-1)?.date ?? '')
+  if (!next) return ''
+  const used = new Set(days.map(day => day.date))
+  do {
+    next.setUTCDate(next.getUTCDate() + 1)
+  } while (used.has(next.toISOString().slice(0, 10)))
+  return parseDate(next.toISOString().slice(0, 10)) ? next.toISOString().slice(0, 10) : ''
+}

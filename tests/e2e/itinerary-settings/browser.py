@@ -109,8 +109,9 @@ def test_profile(playwright, browser, name, width, height, locale, labels):
 
         button("add").click()
         expect(dialog).to_be_visible()
+        dialog.locator("input[type=date]").fill("")
         page.screenshot(path=EVIDENCE / f"{name}-add-day.png", animations="disabled")
-        button("save").click()
+        dialog.get_by_role("button", name=labels["add"], exact=True).click()
         expect(dialog).to_have_count(0)
         expect(page.get_by_text(labels["date_missing"], exact=True).filter(visible=True)).to_be_visible()
         day = api.get(endpoint).json()["days"][-1]

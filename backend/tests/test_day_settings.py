@@ -35,6 +35,27 @@ class DaySettingsTests(TestCase):
         self.assertEqual(self.trip()["days"][-1]["id"], day["id"])
         self.assertEqual(self.trip()["days"][-1]["date"], "2027-02-18")
 
+    def listed(self, trip_id):
+        rows = self.client.get("/api/trips").raise_for_status().json()
+        row = next(row for row in rows if row["id"] == trip_id)
+        return row["startDate"], row["endDate"]
+
+    def test_trip_dates_follow_the_dated_itinerary_days(self):
+        undated = self.client.post("/api/trips", json={"title": "Undated"}).raise_for_status().json()
+        path = "/api/trips/" + undated["id"]
+        self.assertEqual(self.listed(undated["id"]), (None, None))
+        self.client.put(path + f'/days/{undated["days"][0]["id"]}', json={
+            "date": "2027-03-05", "expectedRevision": undated["revision"],
+        }).raise_for_status()
+        self.assertEqual(self.listed(undated["id"]), ("2027-03-05", "2027-03-05"))
+        self.client.post(path + "/days", json={"date": "2027-03-02", "expectedRevision": 1}).raise_for_status()
+        self.assertEqual(self.listed(undated["id"]), ("2027-03-02", "2027-03-05"))
+        detail = self.client.get(path).raise_for_status().json()
+        self.assertEqual((detail["startDate"], detail["endDate"]), ("2027-03-02", "2027-03-05"))
+        # The dashboard lists the latest trip first, using the same derived start date.
+        self.assertEqual([row["title"] for row in self.client.get("/api/trips").json()],
+                         ["Undated", "Four-day itinerary"])
+
     def test_revising_date_preserves_activity_and_stale_delete_does_not_remove_it(self):
         before = self.trip()
         day = before["days"][0]

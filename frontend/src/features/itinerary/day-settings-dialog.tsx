@@ -11,14 +11,14 @@ import { Label } from '@/shared/ui/label'
 export type DayEditor = { day?: TripDay; revision: number }
 
 export function DaySettingsDialog({ editor, canDelete, close, save, remove }: {
-  editor: DayEditor
+  editor: DayEditor & { day: TripDay }
   canDelete: boolean
   close: () => void
   save: (date: string | null) => Promise<void>
   remove: () => Promise<void>
 }) {
   const { t } = useLanguage()
-  const [date, setDate] = useState(editor.day?.date ?? '')
+  const [date, setDate] = useState(editor.day.date ?? '')
   const [pending, setPending] = useState(false)
   const [confirming, setConfirming] = useState(false)
   const [error, setError] = useState<MessageKey>()
@@ -50,7 +50,7 @@ export function DaySettingsDialog({ editor, canDelete, close, save, remove }: {
       onEscapeKeyDown={event => { if (pending) event.preventDefault() }}
       onPointerDownOutside={event => { if (pending) event.preventDefault() }}>
       <DialogHeader className="pr-11 text-left">
-        <DialogTitle className="font-serif text-2xl font-normal">{t(editor.day ? 'daySettings' : 'addDay')}</DialogTitle>
+        <DialogTitle className="font-serif text-2xl font-normal">{t('daySettings')}</DialogTitle>
         <DialogDescription>{t('dayDateHint')}</DialogDescription>
       </DialogHeader>
       <form className="grid gap-4" onSubmit={submit}>

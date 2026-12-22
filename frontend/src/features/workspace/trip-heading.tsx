@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react'
-import { ArrowUpRight, ChevronDown, MapPin, Plus } from 'lucide-react'
+import { ArrowUpRight, ChevronDown, MapPin, Pencil, Plus } from 'lucide-react'
 import cover from '@/shared/assets/dalat-cover.png'
 import { SessionButton } from '@/features/session/session-button'
 import { ShareTripDialog } from '@/features/sharing/share-trip-dialog'
@@ -36,8 +36,9 @@ function MemberStack({ members }: { members: Member[] }) {
   </div>
 }
 
-export function TripHeading({ trip, manage, add, reorder }: {
-  trip: Trip; manage?: (trigger: HTMLButtonElement) => void
+export function TripHeading({ trip, rename, manage, add, reorder }: {
+  trip: Trip; rename?: (trigger: HTMLButtonElement) => void
+  manage?: (trigger: HTMLButtonElement) => void
   add?: (trigger: HTMLButtonElement) => void; reorder?: (trigger: HTMLButtonElement) => void
 }) {
   const { t, locale } = useLanguage()
@@ -68,7 +69,12 @@ export function TripHeading({ trip, manage, add, reorder }: {
     <section className="relative isolate flex min-h-[173px] items-end justify-between gap-5 border-b border-border bg-[#fbecd2] bg-[image:var(--trip-cover)] bg-cover bg-center px-2.5 pt-[3.75rem] pb-6 lg:min-h-0 lg:bg-transparent lg:bg-none lg:px-7 lg:pt-0 lg:pb-12">
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-center gap-2.5 lg:gap-5">
-          <h1 className="grow text-2xl leading-tight font-extrabold tracking-tight wrap-break-word [text-shadow:0_1px_6px_#faead1,0_0_14px_#faead1] lg:grow-0 lg:text-[2rem]">{trip.title}</h1>
+          <div className="flex min-w-0 grow flex-wrap items-center gap-x-1 lg:grow-0 lg:flex-nowrap">
+            <h1 className="min-w-0 text-2xl leading-tight font-extrabold tracking-tight wrap-break-word [text-shadow:0_1px_6px_#faead1,0_0_14px_#faead1] lg:text-[2rem]">{trip.title}</h1>
+            {rename && <Button type="button" size="icon" variant="ghost" aria-label={t('editTripName')}
+              className="size-11 shrink-0 text-foreground [&_svg]:drop-shadow-[0_0_3px_#faead1] lg:size-9"
+              onClick={event => rename(event.currentTarget)}><Pencil aria-hidden="true" /></Button>}
+          </div>
           {manage && <Button type="button" size="icon" variant="ghost" aria-label={t('manageSections')}
             className="size-11 shrink-0 bg-transparent p-0 hover:bg-transparent lg:size-9"
             onClick={event => manage(event.currentTarget)}>

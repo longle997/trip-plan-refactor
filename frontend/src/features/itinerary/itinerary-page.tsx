@@ -16,6 +16,8 @@ import { DayPlan, type PlanOrder } from './day-plans'
 import { DayNavigation } from './day-navigation'
 import { DaySettingsDialog, type DayEditor } from './day-settings-dialog'
 import { TripSettingsDialog } from './trip-settings-dialog'
+import { AddDayDialog } from './add-day-dialog'
+import { RenameTripDialog } from '@/features/workspace/rename-trip-dialog'
 import { ColumnsDialog, type ColumnsEditor } from './columns-dialog'
 import { SessionButton } from '@/features/session/session-button'
 import { useSession } from '@/features/session/session-provider'
@@ -62,6 +64,8 @@ function Workspace({ trip, viewKey, save, saveDay, deleteDay, deleteActivity, sa
   const [preferences, setPreferences] = useState<TripPreferences>()
   const [editor, setEditor] = useState<ActivityEditor>()
   const [dayEditor, setDayEditor] = useState<DayEditor>()
+  const [renaming, setRenaming] = useState<TripPreferences>()
+  const renameTrigger = useRef<HTMLButtonElement>(null)
   const [sectionPrefill, setSectionPrefill] = useState<SectionEntryPrefill & { section: 'lodging' | 'transport' }>()
   const addActivityTrigger = useRef<HTMLButtonElement>(null)
   const addDayTrigger = useRef<HTMLButtonElement>(null)
@@ -140,6 +144,16 @@ function Workspace({ trip, viewKey, save, saveDay, deleteDay, deleteActivity, sa
     setDayEditor({ day, revision: trip.revision })
   }
 
+  function openRename(trigger: HTMLButtonElement) {
+    renameTrigger.current = trigger
+    setRenaming({ title: trip.title, itineraryMode: trip.itineraryMode, expectedRevision: trip.revision })
+  }
+
+  function closeRename() {
+    setRenaming(undefined)
+    requestAnimationFrame(() => renameTrigger.current?.focus())
+  }
+
   function openSections(trigger: HTMLButtonElement, mode: 'manage' | 'add' | 'reorder' = 'manage') {
     manageTrigger.current = trigger
     sectionDestination.current = false
@@ -159,7 +173,7 @@ function Workspace({ trip, viewKey, save, saveDay, deleteDay, deleteActivity, sa
   return <div className="grid min-h-dvh min-w-0 [--workspace-dock-height:64px] lg:grid-cols-[16rem_minmax(0,1fr)]">
     <WorkspaceNavigation trip={trip} active={active} />
     <div className="min-w-0">
-      <TripHeading trip={trip} manage={canEdit ? openSections : undefined}
+      <TripHeading trip={trip} rename={canEdit ? openRename : undefined} manage={canEdit ? openSections : undefined}
         add={canEdit ? trigger => openSections(trigger, 'add') : undefined}
         reorder={canEdit ? trigger => openSections(trigger, 'reorder') : undefined} />
       <main ref={content} className="px-2.5 pt-6 pb-[calc(var(--workspace-dock-height)+5rem+env(safe-area-inset-bottom))] sm:px-6 md:pb-20 lg:pb-10 lg:px-7">
@@ -259,16 +273,17 @@ function Workspace({ trip, viewKey, save, saveDay, deleteDay, deleteActivity, sa
         window.location.replace('/')
       } : undefined}
       save={async value => { await saveSettings(value); setOrder(undefined) }} />}
-    {canEdit && dayEditor && <DaySettingsDialog editor={dayEditor} close={closeDayEditor}
-      canDelete={Boolean(dayEditor.day) && trip.days.length > 1}
+    {canEdit && renaming && <RenameTripDialog initial={renaming} close={closeRename} save={saveSettings} />}
+    {canEdit && dayEditor && !dayEditor.day && <AddDayDialog days={trip.days} close={closeDayEditor}
       save={async date => {
         const updated = await saveDay(dayEditor, date)
-        if (!dayEditor.day) {
-          const previous = new Set(trip.days.map(day => day.id))
-          const added = updated.days.filter(day => !previous.has(day.id))
-          if (added.length === 1) setSelected(added[0].id)
-        }
-      }}
+        const previous = new Set(trip.days.map(day => day.id))
+        const added = updated.days.filter(day => !previous.has(day.id))
+        if (added.length === 1) setSelected(added[0].id)
+      }} />}
+    {canEdit && dayEditor?.day && <DaySettingsDialog editor={{ ...dayEditor, day: dayEditor.day }} close={closeDayEditor}
+      canDelete={trip.days.length > 1}
+      save={async date => { await saveDay(dayEditor, date) }}
       remove={async () => {
         await deleteDay(dayEditor)
         if (dayEditor.day?.id === selected) setSelected(null)

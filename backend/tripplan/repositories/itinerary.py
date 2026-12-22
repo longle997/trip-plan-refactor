@@ -93,6 +93,11 @@ class ItineraryRepository(Protocol):
     ) -> None: ...
 
 
+# Trip dates come from the dated itinerary days, so edits and imports reach every view.
+DAY_RANGE = """CROSS JOIN LATERAL (SELECT min(date) AS start_date, max(date) AS end_date
+                     FROM itinerary_days WHERE trip_id = t.id) d"""
+
+
 class PostgresItineraryRepository:
     def __init__(self, db: PostgresDatabase):
         self.db = db
@@ -100,12 +105,12 @@ class PostgresItineraryRepository:
     def list_trips(self, owner_id: UUID) -> list[ListedTrip]:
         with self.db.connect() as conn:
             rows = conn.execute(
-                """SELECT t.id, t.title, t.start_date, t.end_date,
+                f"""SELECT t.id, t.title, d.start_date, d.end_date,
                             CASE WHEN t.owner_id = %(user)s THEN 'owner' ELSE 'editor' END AS access
-                     FROM trips t
+                     FROM trips t {DAY_RANGE}
                      WHERE t.owner_id = %(user)s OR (t.owner_id IS NOT NULL AND EXISTS
                        (SELECT 1 FROM trip_editor_grants g WHERE g.trip_id = t.id AND g.user_id = %(user)s))
-                     ORDER BY t.start_date DESC NULLS LAST, t.title, t.id""",
+                     ORDER BY d.start_date DESC NULLS LAST, t.title, t.id""",
                 {"user": owner_id},
             ).fetchall()
         return [ListedTrip.model_validate(row) for row in rows]
@@ -171,7 +176,8 @@ class PostgresItineraryRepository:
         conn: Connection[DictRow], trip_id: UUID, *, include_contacts: bool = True, poll_account: UUID | None = None,
     ) -> Snapshot | None:
         trip = conn.execute(
-            "SELECT id, title, start_date, end_date, revision, itinerary_mode, itinerary_columns, workspace_sections FROM trips WHERE id = %s", (trip_id,),
+            f"SELECT t.id, t.title, d.start_date, d.end_date, t.revision, t.itinerary_mode, t.itinerary_columns, "
+            f"t.workspace_sections FROM trips t {DAY_RANGE} WHERE t.id = %s", (trip_id,),
         ).fetchone()
         if trip is None:
             return None
