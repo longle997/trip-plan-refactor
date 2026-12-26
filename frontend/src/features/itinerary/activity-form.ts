@@ -8,7 +8,13 @@ export function validateActivity(input: ActivityDraft) {
   const location = input.location.trim()
   const notes = input.notes.trim()
   if (location.length > 200 || notes.length > 2000) return { error: 'invalidRequest' } as const
-  return { data: { ...input, title, location, notes } }
+  const lat = input.lat == null ? null : Number(input.lat)
+  const lng = input.lng == null ? null : Number(input.lng)
+  if ((lat == null) !== (lng == null)) return { error: 'invalidRequest' } as const
+  if (lat != null && (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng! < -180 || lng! > 180)) {
+    return { error: 'invalidRequest' } as const
+  }
+  return { data: { ...input, title, location, notes, lat, lng, mapUrl: String(input.mapUrl ?? '').trim() } }
 }
 
 export const periods = ['morning', 'afternoon', 'evening', 'unscheduled'] as const

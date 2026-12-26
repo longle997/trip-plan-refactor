@@ -3,6 +3,7 @@ import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react'
 import type { TripDay } from '@/shared/lib/contracts'
 import { useLanguage } from '@/shared/lib/i18n'
 import { Button } from '@/shared/ui/button'
+import { isHomNayDay } from './itinerary-day'
 import { formatNavigationDate } from './navigation-date'
 
 type DayNavigationProps = {
@@ -38,6 +39,9 @@ export function DayNavigation({ days, selectedDayId, onSelect }: DayNavigationPr
 
   const dateLabel = (day: TripDay) => day.date ? formatNavigationDate(day.date, locale) : t('noDate')
   const dayLabel = (index: number) => t('day') + ' ' + (index + 1)
+  const todayBadge = (day: TripDay) => isHomNayDay(day.date, days)
+    ? <span className="rounded-full bg-secondary px-1.5 py-px text-[9px] font-bold tracking-wide text-primary">{t('todayLabel')}</span>
+    : null
 
   if (!days.length) return null
 
@@ -53,6 +57,7 @@ export function DayNavigation({ days, selectedDayId, onSelect }: DayNavigationPr
           onClick={() => onSelect(day.id)}>
           <span>{dayLabel(index)}</span>
           <span id={dateDescription + '-' + index} className="text-[11px] leading-tight font-normal tabular-nums">{dateLabel(day)}</span>
+          {todayBadge(day)}
         </Button>)}
       </div>
     </div>
@@ -63,7 +68,7 @@ export function DayNavigation({ days, selectedDayId, onSelect }: DayNavigationPr
         <ChevronLeft aria-hidden="true" />
       </Button>
       <span className="flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 text-xs font-bold" aria-live="polite">
-        {all ? t('allDays') : <><span>{dayLabel(current)}</span><span className="font-normal tabular-nums">{dateLabel(days[current])}</span></>}
+        {all ? t('allDays') : <><span>{dayLabel(current)}</span><span className="font-normal tabular-nums">{dateLabel(days[current])}</span>{todayBadge(days[current])}</>}
       </span>
       <Button type="button" variant="secondary" size="icon" aria-label={t('nextDay')}
         className="size-11 shrink-0" disabled={all || current >= days.length - 1}

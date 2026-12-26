@@ -13,7 +13,7 @@ import type { PollCopy } from './poll-copy'
 import { makePollOptions, pollCategories } from './poll-model'
 
 export type PollDialogState = { revision: number } & (
-  | { mode: 'edit'; poll?: Poll }
+  | { mode: 'edit'; poll?: Poll; prefill?: { category?: PollCategory; names?: string[] } }
   | { mode: 'delete'; poll: Poll }
   | { mode: 'vote' | 'reset'; poll: Poll; member: PollMember; name: string }
 )
@@ -25,9 +25,10 @@ export function PollDialog({ state, trip, c, close, updated }: {
 }) {
   const { t } = useLanguage()
   const { poll, revision } = state
+  const prefill = state.mode === 'edit' ? state.prefill : undefined
   const [title, setTitle] = useState(poll?.title ?? '')
-  const [category, setCategory] = useState<PollCategory>(poll?.category ?? 'activity')
-  const [choices, setChoices] = useState(poll?.options.map(option => option.name).join('\n') ?? '')
+  const [category, setCategory] = useState<PollCategory>(poll?.category ?? prefill?.category ?? 'activity')
+  const [choices, setChoices] = useState(poll?.options.map(option => option.name).join('\n') ?? prefill?.names?.join('\n') ?? '')
   const [optionId, setOption] = useState('')
   const [confirming, setConfirming] = useState(false)
   const [pending, setPending] = useState(false)

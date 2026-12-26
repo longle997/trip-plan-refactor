@@ -13,6 +13,7 @@ import { ColumnsDialog } from '../itinerary/columns-dialog'
 import { WorkspaceDialog } from '../workspace/workspace-dialog'
 import { EntryEditor } from './entry-editor'
 import { addLabel, entryFields } from './fields'
+import { favouriteActivityLocation } from '@/features/itinerary/favorite-import'
 import { FavoriteCards } from './favorite-cards'
 import { sectionCopy } from './section-copy'
 import { SectionRows } from './section-rows'
@@ -56,8 +57,10 @@ export function CustomTitleEditor({ trip, custom, close, updated }: {
   </WorkspaceDialog>
 }
 
-export function SectionPanel({ active, trip, updated, initialEntry }: {
+export function SectionPanel({ active, trip, updated, initialEntry, addFavoriteToItinerary, createPollFromPlaces }: {
   active: SectionId; trip: Trip; updated: (value: Trip) => void; initialEntry?: SectionEntryPrefill
+  addFavoriteToItinerary?: (location: string) => void
+  createPollFromPlaces?: (names: string[]) => void
 }) {
   const { t, language } = useLanguage()
   const copy = sectionCopy[language]
@@ -72,6 +75,8 @@ export function SectionPanel({ active, trip, updated, initialEntry }: {
   const [rename, setRename] = useState(false)
   const [query, setQuery] = useState('')
   const [searchOpen, setSearchOpen] = useState(false)
+  const [votePickerOpen, setVotePickerOpen] = useState(false)
+  const [selectedPlaces, setSelectedPlaces] = useState<Set<string>>(() => new Set())
   const searchId = useId()
   const tabSummaryId = useId()
   const searchInput = useRef<HTMLInputElement>(null)
@@ -133,6 +138,28 @@ export function SectionPanel({ active, trip, updated, initialEntry }: {
     setEditing({ entry: row, photoOnly: true, revision: trip.revision })
   }
 
+  function togglePlaceSelection(key: string) {
+    setSelectedPlaces(previous => {
+      const next = new Set(previous)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
+  }
+
+  function continueVoteImport() {
+    if (!createPollFromPlaces || selectedPlaces.size < 2) return
+    const names = [...selectedPlaces].map(key => {
+      const id = key.slice(key.indexOf(':') + 1)
+      const row = trip.sectionData.entries.find(entry => entry.id === id)
+      return String(row?.values.name || '').trim()
+    }).filter(Boolean)
+    if (names.length < 2) return
+    createPollFromPlaces(names)
+    setVotePickerOpen(false)
+    setSelectedPlaces(new Set())
+  }
+
   function tools(mobile: boolean) {
     const buttonClass = mobile ? 'min-h-11 justify-start' : 'min-h-9 px-2.5 text-xs'
     return <>
@@ -191,6 +218,16 @@ export function SectionPanel({ active, trip, updated, initialEntry }: {
         })}
       </div>}
       {(hasSearch || hasTableTools) && <div className="hidden flex-wrap justify-end gap-2 md:flex">{tools(false)}</div>}
+      {favoriteKind && editable && rows.length > 0 && createPollFromPlaces && <div className="flex flex-wrap items-center gap-2">
+        {!votePickerOpen
+          ? <Button type="button" variant="outline" className="min-h-9 border-border-subtle bg-card text-xs"
+              onClick={() => { setVotePickerOpen(true); setSelectedPlaces(new Set()) }}>{t('createPollFromPlaces')}</Button>
+          : <div className="flex min-w-0 flex-wrap items-center gap-2 rounded-lg border border-border-subtle bg-muted px-3 py-2 text-sm" role="status">
+              <span>{t('selectedPlaceCount').replace('{count}', String(selectedPlaces.size))}</span>
+              <Button type="button" variant="outline" size="sm" className="min-h-9" onClick={() => { setVotePickerOpen(false); setSelectedPlaces(new Set()) }}>{t('cancel')}</Button>
+              <Button type="button" size="sm" className="min-h-9" disabled={selectedPlaces.size < 2} onClick={continueVoteImport}>{t('continuePoll')}</Button>
+            </div>}
+      </div>}
       {(favoriteKind || searchOpen) && <div className={cn('grid min-w-0 gap-2', favoriteKind && 'md:max-w-96')}>
         <Label className="text-xs" htmlFor={searchId}>{t('sectionSearch')}</Label>
         <Input ref={searchInput} className="min-h-11" id={searchId} type="search" maxLength={160} value={query}
@@ -198,7 +235,10 @@ export function SectionPanel({ active, trip, updated, initialEntry }: {
           onChange={event => setQuery(event.target.value)} />
       </div>}
       {visible.length ? (favoriteKind
-        ? <FavoriteCards rows={visible} kind={favoriteKind} editable={editable} edit={openRow} />
+        ? <FavoriteCards rows={visible} kind={favoriteKind} editable={editable} edit={openRow}
+            addPhoto={openRowPhoto}
+            addToItinerary={addFavoriteToItinerary ? row => addFavoriteToItinerary(favouriteActivityLocation(row, favoriteKind === 'check-in')) : undefined}
+            pickingPoll={votePickerOpen} selectedKeys={selectedPlaces} onTogglePick={togglePlaceSelection} />
         : <SectionRows rows={visible} fields={fields} kind={kind} editable={editable} edit={openRow} addPhoto={openRowPhoto} />)
         : <p role="status" className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">{t(rows.length ? 'sectionNoResults' : 'sectionEmpty')}</p>}
     </CardContent>

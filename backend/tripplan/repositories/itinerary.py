@@ -189,7 +189,7 @@ class PostgresItineraryRepository:
             ).fetchall()
         }
         rows = conn.execute(
-            "SELECT day_id, id, title, time, location, notes, day_part, custom_values FROM activities "
+            "SELECT day_id, id, title, time, location, notes, day_part, custom_values, lat, lng, map_url FROM activities "
             "WHERE trip_id = %s ORDER BY (time = ''), time, position", (trip_id,),
         ).fetchall()
         for row in rows:
@@ -218,10 +218,11 @@ class PostgresItineraryRepository:
     @staticmethod
     def _insert_activity(conn: Connection[DictRow], trip_id: UUID, day_id: UUID, activity: Activity) -> None:
         conn.execute(
-            "INSERT INTO activities (id, trip_id, day_id, title, time, location, notes, day_part, custom_values) "
-            "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
+            "INSERT INTO activities (id, trip_id, day_id, title, time, location, notes, day_part, custom_values, lat, lng, map_url) "
+            "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
             (activity.id, trip_id, day_id, activity.title, activity.time, activity.location, activity.notes, activity.day_part,
-             Jsonb({str(key): value for key, value in activity.custom_values.items()})),
+             Jsonb({str(key): value for key, value in activity.custom_values.items()}),
+             activity.lat, activity.lng, activity.map_url),
         )
 
     @staticmethod
@@ -482,11 +483,13 @@ class PostgresItineraryRepository:
             position = ", position = DEFAULT" if target != identity[2] else ""
             updated = conn.execute(
                 "UPDATE activities SET title = %s, time = %s, location = %s, notes = %s, day_id = %s, "
+                "lat = %s, lng = %s, map_url = %s, "
                 "day_part = CASE WHEN %s THEN %s ELSE day_part END, "
                 f"custom_values = CASE WHEN %s THEN %s ELSE custom_values END{position} "
                 "WHERE id = %s AND trip_id = %s AND day_id = %s "
-                "RETURNING id, title, time, location, notes, day_part, custom_values",
-                (activity.title, activity.time, activity.location, activity.notes, target, set_day_part, activity.day_part,
+                "RETURNING id, title, time, location, notes, day_part, custom_values, lat, lng, map_url",
+                (activity.title, activity.time, activity.location, activity.notes, target,
+                 activity.lat, activity.lng, activity.map_url, set_day_part, activity.day_part,
                  set_custom_values, Jsonb({str(key): value for key, value in values.items()}), *identity),
             ).fetchone()
             if updated is None:

@@ -2,7 +2,7 @@ import { useRef, useState, type FormEvent } from 'react'
 import { Plus } from 'lucide-react'
 import { cn } from '@/shared/lib/utils'
 import { ApiError } from '@/shared/lib/api'
-import type { Activity, ActivityDraft, ItineraryColumn, TripDay } from '@/shared/lib/contracts'
+import type { Activity, ActivityDraft, Expense, ItineraryColumn, Member, TripDay } from '@/shared/lib/contracts'
 import { useLanguage } from '@/shared/lib/i18n'
 import type { MessageKey } from '@/shared/lib/messages'
 import { Button } from '@/shared/ui/button'
@@ -10,29 +10,37 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, Di
 import { Input } from '@/shared/ui/input'
 import { Label } from '@/shared/ui/label'
 import { Textarea } from '@/shared/ui/textarea'
+import { expensesForActivity, parseOptionalAmount, type ActivitySpendDraft } from './activity-spend'
 import { validateActivity } from './activity-form'
 import { formatNavigationDate } from './navigation-date'
+import { PlacePicker } from './place-picker'
 
 export interface ActivityEditor {
   dayId: string
   activity?: Activity
   deleteOnly?: boolean
   prefillTitle?: string
+  prefillLocation?: string
   revision?: number
 }
 
-export function ActivityDialog({ editor, days, close, onSave, onDelete, columns }: {
+export function ActivityDialog({ editor, days, close, onSave, onDelete, columns, members = [], expenses = [], city = '' }: {
   editor: ActivityEditor
   days: TripDay[]
   columns: ItineraryColumn[]
+  members?: Member[]
+  expenses?: Expense[]
+  city?: string
   close: () => void
-  onSave: (draft: ActivityDraft, dayId: string) => Promise<void>
+  onSave: (draft: ActivityDraft, dayId: string, spend?: ActivitySpendDraft) => Promise<void>
   onDelete?: () => Promise<void>
 }) {
   const { t, locale } = useLanguage()
   const [error, setError] = useState<MessageKey>()
   const [pending, setPending] = useState(false)
   const values = editor.activity
+  const linked = expensesForActivity(expenses, values?.id)[0]
+  const [participantMode, setParticipantMode] = useState<'all' | 'selected'>(linked?.splitMode === 'selected' ? 'selected' : 'all')
   const deleteOnly = Boolean(editor.deleteOnly && onDelete)
   const cancel = useRef<HTMLButtonElement>(null)
   const stale = error === 'staleActivity'
@@ -62,6 +70,8 @@ export function ActivityDialog({ editor, days, close, onSave, onDelete, columns 
     const part = fields.get('dayPart')
     const customValues = Object.fromEntries(columns.map(column =>
       [column.id, String(fields.get('column-' + column.id) ?? '').trim()]).filter(([, value]) => value))
+    const latRaw = String(fields.get('lat') ?? '').trim()
+    const lngRaw = String(fields.get('lng') ?? '').trim()
     const result = validateActivity({
       customValues,
       dayPart: part === 'morning' || part === 'afternoon' || part === 'evening' ? part : null,
@@ -69,12 +79,27 @@ export function ActivityDialog({ editor, days, close, onSave, onDelete, columns 
       time: String(fields.get('time') ?? ''),
       location: String(fields.get('location') ?? ''),
       notes: String(fields.get('notes') ?? ''),
+      lat: latRaw ? Number(latRaw) : null,
+      lng: lngRaw ? Number(lngRaw) : null,
+      mapUrl: String(fields.get('mapUrl') ?? ''),
     })
     if ('error' in result) return setError(result.error)
+    let spend: ActivitySpendDraft | undefined
+    try {
+      parseOptionalAmount(String(fields.get('amount') ?? ''))
+      spend = {
+        amountText: String(fields.get('amount') ?? ''),
+        payerId: String(fields.get('payerId') ?? ''),
+        participantMode,
+        participantIds: fields.getAll('participantIds').map(String),
+      }
+    } catch {
+      return setError('invalidRequest')
+    }
     setError(undefined)
     setPending(true)
     try {
-      await onSave(result.data, String(fields.get('dayId')))
+      await onSave(result.data, String(fields.get('dayId')), spend)
       close()
     } catch (error: unknown) {
       setError(error instanceof ApiError && error.status === 409 ? 'staleActivity'
@@ -129,7 +154,8 @@ export function ActivityDialog({ editor, days, close, onSave, onDelete, columns 
           </div>
           <div className="grid gap-1.5">
             <Label htmlFor="activity-location" className={label}>{t('location')}</Label>
-            <Input id="activity-location" className={field} name="location" maxLength={200} defaultValue={values?.location} disabled={pending} />
+            <PlacePicker defaultValue={values?.location || editor.prefillLocation || ''} defaultMap={values?.mapUrl}
+              defaultLat={values?.lat} defaultLng={values?.lng} city={city} disabled={pending} />
           </div>
           <div className="grid gap-1.5">
             <Label htmlFor="activity-title" className={label}>{t('activityFormName')}<span aria-hidden="true" className="text-destructive">*</span></Label>
@@ -139,6 +165,36 @@ export function ActivityDialog({ editor, days, close, onSave, onDelete, columns 
             <Label htmlFor="activity-notes" className={label}>{t('notes')} <span aria-hidden="true" className="font-normal">· {t('optionalField')}</span></Label>
             <Textarea id="activity-notes" className={cn(field, 'min-h-20 sm:min-h-[71px]')} name="notes" maxLength={2000} defaultValue={values?.notes} disabled={pending} />
           </div>
+          {members.length > 0 && <>
+            <div className="grid min-w-0 gap-1.5">
+              <Label htmlFor="activity-amount" className={label}>{t('amountVnd')} <span aria-hidden="true" className="font-normal">· {t('optionalField')}</span></Label>
+              <Input id="activity-amount" className={field} name="amount" inputMode="numeric" defaultValue={linked?.amount ?? ''} disabled={pending} />
+            </div>
+            <div className="grid gap-1.5">
+              <Label htmlFor="activity-payer" className={label}>{t('payer')} <span aria-hidden="true" className="font-normal">· {t('optionalField')}</span></Label>
+              <select id="activity-payer" name="payerId" defaultValue={linked?.payerId ?? ''} disabled={pending}
+                className={cn('w-full border px-3 text-base focus-visible:ring-2 focus-visible:ring-ring sm:text-sm', field)}>
+                <option value="">{t('choosePayer')}</option>
+                {members.map(member => <option key={member.id} value={member.id}>{member.name}</option>)}
+              </select>
+            </div>
+            <div className="grid gap-1.5">
+              <Label htmlFor="activity-participants" className={label}>{t('participants')}</Label>
+              <select id="activity-participants" disabled={pending} value={participantMode}
+                onChange={event => setParticipantMode(event.target.value === 'selected' ? 'selected' : 'all')}
+                className={cn('w-full border px-3 text-base focus-visible:ring-2 focus-visible:ring-ring sm:text-sm', field)}>
+                <option value="all">{t('allMembers')}</option>
+                <option value="selected">{t('selectedMembers')}</option>
+              </select>
+            </div>
+            {participantMode === 'selected' && <fieldset className="grid gap-1.5 rounded-lg border border-border-subtle px-3 py-2">
+              <legend className="px-1 text-xs font-semibold">{t('chooseAtLeastOne')}</legend>
+              {members.map(member => <label key={member.id} className="flex min-h-11 items-center gap-2 text-sm">
+                <input type="checkbox" name="participantIds" value={member.id} defaultChecked={linked?.participantIds.includes(member.id)} disabled={pending} />
+                {member.name}
+              </label>)}
+            </fieldset>}
+          </>}
           {columns.map(column => {
             const id = 'column-' + column.id
             const value = values?.customValues?.[column.id] ?? ''

@@ -1,0 +1,4 @@
+ALTER TABLE activities DROP CONSTRAINT IF EXISTS activities_pin_check;
+ALTER TABLE activities DROP COLUMN IF EXISTS map_url;
+ALTER TABLE activities DROP COLUMN IF EXISTS lng;
+ALTER TABLE activities DROP COLUMN IF EXISTS lat;

@@ -47,6 +47,17 @@ class ActivityDraft(RequestModel):
     time: TimeText = ""
     location: Annotated[str, StringConstraints(max_length=200, pattern=r"^[^\x00]*$")] = ""
     notes: Annotated[str, StringConstraints(max_length=2000, pattern=r"^[^\x00]*$")] = ""
+    lat: float | None = None
+    lng: float | None = None
+    map_url: Annotated[str, StringConstraints(max_length=500, pattern=r"^[^\x00]*$")] = Field(default="", alias="mapUrl")
+
+    @model_validator(mode="after")
+    def validate_pin(self) -> Self:
+        if (self.lat is None) != (self.lng is None):
+            raise ValueError("A place pin needs both latitude and longitude.")
+        if self.lat is not None and not (-90 <= self.lat <= 90 and -180 <= self.lng <= 180):
+            raise ValueError("Place pin coordinates are out of range.")
+        return self
 
 
 Revision = Annotated[int, Field(strict=True, ge=0, le=9223372036854775807)]

@@ -12,8 +12,15 @@ import { Card, CardContent } from '@/shared/ui/card'
 import { LanguagePicker } from '@/shared/ui/language-picker'
 import { ErrorState, Loading } from '@/shared/ui/load-state'
 import { ActivityDialog, type ActivityEditor } from './activity-dialog'
+import { activitySpendIntent, type ActivitySpendDraft } from './activity-spend'
 import { DayPlan, type PlanOrder } from './day-plans'
+import { DayRouteTools } from './day-route-tools'
 import { DayNavigation } from './day-navigation'
+import { initialSelectedDayId, rememberSelectedDay } from './itinerary-day'
+import { DEFAULT_JOURNEY_MODE, dayStops, loadDayJourney, peekJourneyKm, pinCacheKey, resolveHotelPin, type JourneyModeId } from './journey'
+import { getDayJourney, getDayWeather, searchPlaces } from './maps-api'
+import { dayPinState, dayRouteChips, hotelPin, type PlacePin } from './pins'
+import { firstLocation, loadDayWeather, tripCity } from './weather'
 import { DaySettingsDialog } from './day-settings-dialog'
 import { TripSettingsDialog } from './trip-settings-dialog'
 import { AddDayDialog } from './add-day-dialog'
@@ -33,12 +40,14 @@ import { TripHeading } from '@/features/workspace/trip-heading'
 import { PollPanel } from '@/features/polls/poll-panel'
 import { optionEntryTarget } from '@/features/polls/option-entry-target'
 import { FinancePanel } from '@/features/finance/finance-panel'
+import { PollDialog } from '@/features/polls/poll-dialog'
+import { pollCopy } from '@/features/polls/poll-copy'
 import { SectionPanel, type SectionEntryPrefill } from '@/features/trip-sections/section-panel'
 
 function Workspace({ trip, viewKey, save, addDay, saveDays, deleteActivity, saveSettings, saveColumns, onImported, saveMember, deleteMember, saveSections }: {
   trip: Trip
   viewKey?: string
-  save: (editor: ActivityEditor, draft: ActivityDraft, dayId: string) => Promise<string | undefined>
+  save: (editor: ActivityEditor, draft: ActivityDraft, dayId: string, spend?: ActivitySpendDraft) => Promise<string | undefined>
   addDay: (date: string | null, expectedRevision: number) => Promise<Trip>
   saveDays: (draft: DaysDraft) => Promise<void>
   deleteActivity: (editor: ActivityEditor) => Promise<void>
@@ -49,14 +58,19 @@ function Workspace({ trip, viewKey, save, addDay, saveDays, deleteActivity, save
   deleteMember: (id: string, revision: number) => Promise<void>
   saveSections: (sections: WorkspaceSection[], revision: number) => Promise<void>
 }) {
-  const { t } = useLanguage()
+  const { t, language } = useLanguage()
   const active = useActiveSection(trip)
   const lastSection = useRef(active)
   const content = useRef<HTMLElement>(null)
   const manageTrigger = useRef<HTMLButtonElement | null>(null)
   const sectionDestination = useRef(false)
   const [sectionEditor, setSectionEditor] = useState<{ mode: 'manage' | 'add' | 'reorder'; trip: Trip }>()
-  const [selected, setSelected] = useState<string | null>(trip.days[0]?.id ?? null)
+  const [selected, setSelected] = useState<string | null>(() => initialSelectedDayId(trip.days, { tripId: trip.id }))
+  const [weatherByDay, setWeatherByDay] = useState<Record<string, { hours: { hour: string; icon?: string; summary?: string }[] }>>({})
+  const [journeyByDay, setJourneyByDay] = useState<Record<string, number>>({})
+  const [journeyProfile, setJourneyProfile] = useState<JourneyModeId>(DEFAULT_JOURNEY_MODE)
+  const [resolvedHotel, setResolvedHotel] = useState<PlacePin | null>(() => hotelPin(trip.sectionData.entries.filter(entry => entry.kind === 'lodging')))
+  const [favoritePoll, setFavoritePoll] = useState<{ names: string[] }>()
   const [toolsOpen, setToolsOpen] = useState(false)
   const toolsId = useId()
   const [orderOverride, setOrder] = useState<PlanOrder>()
@@ -76,6 +90,47 @@ function Workspace({ trip, viewKey, save, addDay, saveDays, deleteActivity, save
   const displayDays = currentDay ? [currentDay] : trip.days
   const activityDay = currentDay ?? trip.days[0]
   const canEdit = trip.access !== 'viewer'
+  const hotels = trip.sectionData.entries.filter(entry => entry.kind === 'lodging')
+  const city = tripCity(trip)
+  const hotelOrigin = hotelPin(hotels) || resolvedHotel
+
+  useEffect(() => { rememberSelectedDay(trip.id, selected) }, [trip.id, selected])
+  useEffect(() => {
+    let cancelled = false
+    const stored = hotelPin(hotels)
+    if (stored) { setResolvedHotel(stored); return undefined }
+    resolveHotelPin(hotels, city, searchPlaces).then(pin => { if (!cancelled) setResolvedHotel(pin) })
+    return () => { cancelled = true }
+  }, [city, hotels.map(hotel => hotel.values.location || hotel.values.name).join('|')])
+  useEffect(() => {
+    let cancelled = false
+    const jobs = displayDays
+      .filter(day => day.date && firstLocation(day.activities))
+      .map(async day => [day.id, await loadDayWeather(getDayWeather, day.date!, firstLocation(day.activities), city)] as const)
+    Promise.all(jobs).then(entries => {
+      if (cancelled) return
+      setWeatherByDay(Object.fromEntries(entries.filter((entry): entry is readonly [string, { hours: { hour: string; icon?: string; summary?: string }[] }] => Boolean(entry[1]))))
+    }).catch(() => { if (!cancelled) setWeatherByDay({}) })
+    return () => { cancelled = true }
+  }, [displayDays.map(day => `${day.id}:${day.date}:${firstLocation(day.activities)}:${city}`).join('|')])
+  useEffect(() => {
+    let cancelled = false
+    const mode = journeyProfile
+    const cached: Record<string, number> = {}
+    const jobs = displayDays.map(day => {
+      const pins = dayStops(day, hotels, hotelOrigin)
+      const meta = { tripId: trip.id, dayId: day.id }
+      const hit = peekJourneyKm(pins, mode, meta)
+      if (hit != null) cached[day.id] = hit
+      return loadDayJourney(getDayJourney, pins, mode, meta).then(km => [day.id, km] as const)
+    })
+    setJourneyByDay(cached)
+    Promise.all(jobs).then(entries => {
+      if (cancelled) return
+      setJourneyByDay(Object.fromEntries(entries.filter((entry): entry is readonly [string, number] => entry[1] != null)))
+    }).catch(() => { if (!cancelled) setJourneyByDay({}) })
+    return () => { cancelled = true }
+  }, [trip.id, journeyProfile, pinCacheKey(hotelOrigin ? [hotelOrigin] : []), displayDays.map(day => `${day.id}:${pinCacheKey(dayStops(day, hotels, hotelOrigin))}`).join('||')])
 
   useEffect(() => {
     if (lastSection.current === active) return
@@ -86,11 +141,20 @@ function Workspace({ trip, viewKey, save, addDay, saveDays, deleteActivity, save
       if (sectionPrefill.section === active && canEdit) return
     }
     if (active !== 'itinerary') setEditor(undefined)
-    else if (editor?.prefillTitle && canEdit) return
+    else if ((editor?.prefillTitle || editor?.prefillLocation) && canEdit) return
     const panel = content.current?.querySelector<HTMLElement>('[data-workspace-panel]:not([hidden])')
     panel?.querySelector<HTMLElement>('h2')?.focus({ preventScroll: true })
     window.scrollTo({ top: 0, behavior: 'instant' })
-  }, [active, canEdit, editor?.prefillTitle, sectionPrefill])
+  }, [active, canEdit, editor?.prefillTitle, editor?.prefillLocation, sectionPrefill])
+
+  function addFavoriteToItinerary(location: string) {
+    if (!canEdit) return
+    const day = trip.days[0]
+    editorTrigger.current = null
+    setSelected(day?.id ?? null)
+    setEditor({ dayId: day?.id ?? '', revision: trip.revision, prefillLocation: location })
+    window.location.hash = sectionHash('itinerary', window.location.hash)
+  }
 
   function usePollOption(category: PollCategory, name: string) {
     const target = optionEntryTarget[category]
@@ -185,7 +249,9 @@ function Workspace({ trip, viewKey, save, addDay, saveDays, deleteActivity, save
         {active !== 'itinerary' && active !== 'members' && active !== 'expenses' && active !== 'polls' && <div data-workspace-panel>
           {active === 'lodging' || active === 'favorites'
             ? <TripAttachmentScope tripId={trip.id} revision={trip.revision} viewKey={viewKey}><SectionPanel key={active} active={active} trip={trip} updated={onImported}
-              initialEntry={sectionPrefill?.section === active ? sectionPrefill : undefined} /></TripAttachmentScope>
+              initialEntry={sectionPrefill?.section === active ? sectionPrefill : undefined}
+              addFavoriteToItinerary={active === 'favorites' ? addFavoriteToItinerary : undefined}
+              createPollFromPlaces={active === 'favorites' ? names => setFavoritePoll({ names }) : undefined} /></TripAttachmentScope>
             : <SectionPanel key={active} active={active} trip={trip} updated={onImported}
               initialEntry={sectionPrefill?.section === active ? sectionPrefill : undefined} />}
         </div>}
@@ -246,11 +312,26 @@ function Workspace({ trip, viewKey, save, addDay, saveDays, deleteActivity, save
               <ExcelImportDialog tripId={trip.id} revision={trip.revision} onImported={onImported} />
             </div>}
             {!trip.days.length && <p className="rounded-lg border border-dashed border-border px-4 py-6 text-sm text-muted-foreground">{t('noDays')}</p>}
-            {displayDays.map(day => <DayPlan key={day.id} day={day} columns={trip.columns}
-              editColumn={canEdit ? (id, trigger) => openColumns(trigger, id) : undefined}
-              number={!currentDay ? trip.days.indexOf(day) + 1 : undefined} order={order}
-              edit={canEdit ? (activity, trigger) => openEditor({ dayId: day.id, activity }, trigger) : undefined}
-              remove={canEdit ? (activity, trigger) => openEditor({ dayId: day.id, activity, deleteOnly: true }, trigger) : undefined} />)}
+            {currentDay && <DayRouteTools
+              chips={dayRouteChips(dayPinState(currentDay, hotels, hotelOrigin).pins, { hotelPinned: dayPinState(currentDay, hotels, hotelOrigin).hotelPinned })}
+              dayIndex={trip.days.indexOf(currentDay)}
+              km={journeyByDay[currentDay.id]}
+              mode={journeyProfile}
+              onModeChange={dayPinState(currentDay, hotels, hotelOrigin).pins.length >= 2 ? setJourneyProfile : undefined}
+            />}
+            {displayDays.map(day => {
+              const pinState = dayPinState(day, hotels, hotelOrigin)
+              return <DayPlan key={day.id} day={day} columns={trip.columns}
+                editColumn={canEdit ? (id, trigger) => openColumns(trigger, id) : undefined}
+                number={!currentDay ? trip.days.indexOf(day) + 1 : undefined} order={order}
+                expenses={trip.finance.expenses} hours={weatherByDay[day.id]?.hours}
+                journeyKm={journeyByDay[day.id]}
+                routeChips={dayRouteChips(pinState.pins, { hotelPinned: pinState.hotelPinned })}
+                journeyMode={journeyProfile}
+                onJourneyMode={setJourneyProfile}
+                edit={canEdit ? (activity, trigger) => openEditor({ dayId: day.id, activity }, trigger) : undefined}
+                remove={canEdit ? (activity, trigger) => openEditor({ dayId: day.id, activity, deleteOnly: true }, trigger) : undefined} />
+            })}
           </CardContent>
         </Card>
         </div>
@@ -266,11 +347,16 @@ function Workspace({ trip, viewKey, save, addDay, saveDays, deleteActivity, save
       save={sections => saveSections(sections, sectionEditor.trip.revision)} />}
     {canEdit && sectionEditor?.mode === 'reorder' && <ReorderSectionsDialog trip={sectionEditor.trip}
       close={closeSections} save={sections => saveSections(sections, sectionEditor.trip.revision)} />}
-    {active === 'itinerary' && canEdit && editor && <ActivityDialog editor={editor} days={trip.days} columns={trip.columns} close={closeEditor} onSave={async (draft, dayId) => {
-      const createdDay = await save(editor, draft, dayId)
-      if (createdDay) setSelected(createdDay)
-    }}
+    {active === 'itinerary' && canEdit && editor && <ActivityDialog editor={editor} days={trip.days} columns={trip.columns}
+      members={trip.members} expenses={trip.finance.expenses} city={city} close={closeEditor}
+      onSave={async (draft, dayId, spend) => {
+        const createdDay = await save(editor, draft, dayId, spend)
+        if (createdDay) setSelected(createdDay)
+      }}
       onDelete={editor.deleteOnly ? () => deleteActivity(editor) : undefined} />}
+    {canEdit && favoritePoll && <PollDialog
+      state={{ mode: 'edit', revision: trip.revision, prefill: { category: 'activity', names: favoritePoll.names } }}
+      trip={trip} c={pollCopy(language)} close={() => setFavoritePoll(undefined)} updated={onImported} />}
     {canEdit && columnsEditor && <ColumnsDialog editor={columnsEditor} close={closeColumns} save={saveColumns} />}
     {canEdit && preferences && <TripSettingsDialog initial={preferences} close={closePreferences}
       remove={trip.access === 'owner' ? async () => {
@@ -325,26 +411,57 @@ function ItineraryResource({ id, viewKey, signedIn, sessionLoading }: {
     }
   }
 
-  async function save(editor: ActivityEditor, draft: ActivityDraft, dayId: string) {
+  async function save(editor: ActivityEditor, draft: ActivityDraft, dayId: string, spend?: ActivitySpendDraft) {
     if (editor.activity && editor.revision === undefined) throw new Error('Missing activity revision')
+    const current = state.status === 'ready' ? state.data : undefined
+    const plannedDay = current?.days.find(day => day.id === dayId)
+    if (spend && current) {
+      activitySpendIntent(current.finance.expenses, current.members, {
+        activityId: editor.activity?.id ?? 'new',
+        title: draft.title,
+        date: plannedDay?.date ?? null,
+        time: draft.time,
+        spend,
+      })
+    }
+    let activityId = editor.activity?.id
+    let latest: Trip
     if (!dayId) {
       if (editor.revision === undefined) throw new Error('Missing activity revision')
-      const updated = await tripApi.addFirstActivity(id, draft, editor.revision)
-      accept(updated)
-      return updated.days[0]?.id
+      latest = await tripApi.addFirstActivity(id, draft, editor.revision)
+      accept(latest)
+      activityId = latest.days[0]?.activities[0]?.id
+      if (spend && activityId) await applyActivitySpend(latest, activityId, draft, latest.days[0], spend)
+      return latest.days[0]?.id
     }
     const edit = editor.activity && editor.revision !== undefined
       ? { id: editor.activity.id, expectedRevision: editor.revision, dayId } : undefined
     const activity = await tripApi.saveActivity(id, edit ? editor.dayId : dayId, draft, edit)
-    await refreshAfterWrite(trip => ({
-      ...trip,
-      days: trip.days.map(day => {
-        const kept = day.activities.filter(row => row.id !== activity.id)
-        if (day.id !== dayId) return { ...day, activities: kept }
-        return { ...day, activities: kept.length < day.activities.length
-          ? day.activities.map(row => row.id === activity.id ? activity : row) : [...day.activities, activity] }
-      }),
-    }), editor.revision)
+    activityId = activity.id
+    latest = await tripApi.get(id)
+    accept(latest)
+    const savedDay = latest.days.find(day => day.id === dayId)
+      ?? latest.days.find(day => day.activities.some(row => row.id === activityId))
+    if (spend && activityId) await applyActivitySpend(latest, activityId, draft, savedDay, spend)
+  }
+
+  async function applyActivitySpend(
+    trip: Trip, activityId: string, draft: ActivityDraft, day: Trip['days'][number] | undefined, spend: ActivitySpendDraft,
+  ) {
+    const intent = activitySpendIntent(trip.finance.expenses, trip.members, {
+      activityId, title: draft.title, date: day?.date ?? null, time: draft.time, spend,
+    })
+    if (intent.action === 'none') return
+    if (intent.action === 'unlink') {
+      const expense = intent.expense
+      accept(await tripApi.saveExpense(id, {
+        title: expense.title, amount: expense.amount, date: expense.date, time: expense.time,
+        payerId: expense.payerId, splitMode: expense.splitMode, participantIds: expense.participantIds,
+        notes: expense.notes, activityId: null,
+      }, trip.revision, expense.id))
+      return
+    }
+    accept(await tripApi.saveExpense(id, intent.draft, trip.revision, intent.id))
   }
 
   async function addDay(date: string | null, expectedRevision: number) {

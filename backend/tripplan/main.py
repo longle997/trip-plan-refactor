@@ -14,6 +14,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from .endpoints.attachments import router as attachments_router
 from .endpoints.finance import router as finance_router
 from .endpoints.itinerary import router as itinerary_router
+from .endpoints.maps import router as maps_router
 from .endpoints.polls import router as polls_router
 from .endpoints.session import router as session_router
 from .endpoints.workbook import router as workbook_router
@@ -50,9 +51,11 @@ def create_app(dsn: str | None = None, *, identity: Identity | None = None) -> F
         app.state.attachments = AttachmentService(AttachmentRepository(db))
         app.state.itinerary = ItineraryService(repository)
         app.state.collaboration = CollaborationService(CollaborationRepository(db))
-        with httpx.Client(timeout=5, follow_redirects=False, trust_env=False) as client:
-            app.state.identity = identity if identity is not None else configured_identity(client)
-            yield
+        async with httpx.AsyncClient(timeout=8, follow_redirects=False, trust_env=False) as maps:
+            app.state.maps_client = maps
+            with httpx.Client(timeout=5, follow_redirects=False, trust_env=False) as client:
+                app.state.identity = identity if identity is not None else configured_identity(client)
+                yield
 
     app = FastAPI(title="TripPlan", lifespan=lifespan)
     frontend_origin = validate_frontend_origin(
@@ -116,6 +119,7 @@ def create_app(dsn: str | None = None, *, identity: Identity | None = None) -> F
         return JSONResponse({"detail": str(error)}, status_code=409)
 
     app.include_router(itinerary_router)
+    app.include_router(maps_router)
     app.include_router(finance_router)
     app.include_router(polls_router)
     app.include_router(session_router)
