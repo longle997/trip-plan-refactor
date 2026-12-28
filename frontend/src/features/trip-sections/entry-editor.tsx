@@ -4,6 +4,8 @@ import type { EntryKind, PhotoUpload, SectionEntry } from '@/shared/lib/contract
 import { useLanguage } from '@/shared/lib/i18n'
 import { cn } from '@/shared/lib/utils'
 import { Input } from '@/shared/ui/input'
+import { NumberInput } from '@/shared/ui/number-input'
+import { formatNumberInput } from '@/shared/lib/number-input'
 import { Label } from '@/shared/ui/label'
 import { readPhoto } from '../attachments/photo-file'
 import { PhotoPicker } from '../attachments/photo-picker'
@@ -17,9 +19,13 @@ export function EntryEditor({ kind, row, fields, remove, close, save, prefillNam
   const { t } = useLanguage()
   const [photo, setPhoto] = useState<File>()
   const [invalidPhoto, setInvalidPhoto] = useState(false)
-  const [values, setValues] = useState<Record<string, string>>(
-    () => row?.values ?? (kind === 'food' ? { eaten: 'no' } : prefillName ? { name: prefillName } : {}),
-  )
+  const [values, setValues] = useState<Record<string, string>>(() => {
+    const initial = row?.values ?? (kind === 'food' ? { eaten: 'no' } : prefillName ? { name: prefillName } : {})
+    return Object.fromEntries(Object.entries(initial).map(([key, value]) => {
+      const field = fields.find(item => item.key === key)
+      return [key, field?.type === 'amount' ? formatNumberInput(value) : value]
+    }))
+  })
   const isPhotoForm = kind === 'lodging' || kind === 'food' || kind === 'check-in'
   const photoLabel = t(kind === 'lodging' ? 'hotelPhoto' : kind === 'food' ? 'menuPhoto' : 'placePhoto')
   const picker = <PhotoPicker label={photoLabel} photo={photo} invalid={invalidPhoto}
@@ -51,12 +57,13 @@ export function EntryEditor({ kind, row, fields, remove, close, save, prefillNam
         onChange={event => change(field.key, event.target.value)}>
         <option value="">—</option>
         {field.choices.map(choice => <option key={choice.value} value={choice.value}>{display(choice.label)}</option>)}
-      </select> : <Input className="min-h-11 min-w-0" id={id} required={required} type={type}
-        inputMode={field.type === 'amount' ? 'numeric' : undefined}
-        pattern={field.type === 'amount' ? '[0-9]+' : undefined}
-        maxLength={field.type === 'amount' ? 16 : field.max ?? 120}
-        min={field.key === 'returnDate' ? values.pickupDate : field.key === 'arrivalDate' ? values.date : undefined}
-        value={values[field.key] ?? ''} onChange={event => change(field.key, event.target.value)} />}
+      </select> : field.type === 'amount'
+        ? <NumberInput className="min-h-11 min-w-0" id={id} required={required} maxLength={21}
+            value={values[field.key] ?? ''} onChange={next => change(field.key, next)} />
+        : <Input className="min-h-11 min-w-0" id={id} required={required} type={type}
+            maxLength={field.max ?? 120}
+            min={field.key === 'returnDate' ? values.pickupDate : field.key === 'arrivalDate' ? values.date : undefined}
+            value={values[field.key] ?? ''} onChange={event => change(field.key, event.target.value)} />}
     </div>
   }
 
@@ -78,7 +85,10 @@ export function EntryEditor({ kind, row, fields, remove, close, save, prefillNam
     hideDescription={isPhotoForm} submitLabel={addingPhotoEntry ? (kind === 'lodging' ? 'addLodging' : 'sectionAdd') : 'sectionSave'}
     submitIcon={addingPhotoEntry ? <Plus aria-hidden="true" /> : undefined} close={close} disabled={invalidPhoto}
     save={async () => save(Object.fromEntries(
-      fields.map(field => [field.key, (values[field.key] ?? '').trim()]),
+      fields.map(field => {
+        const raw = (values[field.key] ?? '').trim()
+        return [field.key, field.type === 'amount' ? raw.replaceAll(',', '') : raw]
+      }),
     ), photo ? await readPhoto(photo) : undefined)}>
     {fields.map(field => {
       if (foodClose && field.key === 'closes') return null

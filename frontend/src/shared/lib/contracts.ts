@@ -40,6 +40,9 @@ export interface ActivityDraft {
   time: string
   location: string
   notes: string
+  lat?: number | null
+  lng?: number | null
+  mapUrl?: string
 }
 
 export interface Activity extends ActivityDraft {

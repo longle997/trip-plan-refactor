@@ -102,6 +102,7 @@ class ItineraryApiTests(TestCase):
         self.assertEqual(first.json(), {
             "id": first.json()["id"], "title": "Ăn tối", "time": "19:30",
             "location": "", "notes": "", "dayPart": None, "customValues": {},
+            "lat": None, "lng": None, "mapUrl": "",
         })
         unscheduled = self.client.post(day, json={"title": "Đi bộ"})
         self.assertEqual(unscheduled.status_code, 201, unscheduled.text)
@@ -116,6 +117,7 @@ class ItineraryApiTests(TestCase):
         self.assertEqual(edited.json(), {
             "id": first.json()["id"], "title": "Đi chợ", "time": "07:45",
             "location": "Chợ Đà Lạt", "notes": "Gặp ở cửa chính", "dayPart": None, "customValues": {},
+            "lat": None, "lng": None, "mapUrl": "",
         })
         with TestClient(create_app(self.database, identity=FixtureIdentity()), base_url="http://localhost", client=("127.0.0.1", 0)) as reopened:
             reopened.headers.update(OWNER_HEADER)

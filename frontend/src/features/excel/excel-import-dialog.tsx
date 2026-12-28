@@ -29,10 +29,12 @@ function encodePicture(picture: WorkbookPicture): WorkbookAttachmentUpload {
   return { sheet: picture.key, row: picture.row, mimeType: picture.mime, dataBase64: parts.join('') }
 }
 
-export function ExcelImportDialog({ tripId, revision, onImported }: {
+export function ExcelImportDialog({ tripId, revision, onImported, open: openProp, onOpenChange }: {
   tripId: string
   revision: number
   onImported: (updated: Trip) => void
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
 }) {
   const { language } = useLanguage()
   const copy = excelImportCopy[language]
@@ -41,7 +43,9 @@ export function ExcelImportDialog({ tripId, revision, onImported }: {
   const inputRef = useRef<HTMLInputElement>(null)
   const readingVersion = useRef(0)
   const busy = useRef(false)
-  const [open, setOpen] = useState(false)
+  const controlled = openProp !== undefined
+  const [internalOpen, setInternalOpen] = useState(false)
+  const open = controlled ? openProp : internalOpen
   const [mode, setMode] = useState<ImportMode>('append')
   const [preview, setPreview] = useState<{ workbook: Parsed; pictures: WorkbookPicture[]; revision: number; name: string }>()
   const [confirmed, setConfirmed] = useState(false)
@@ -64,7 +68,8 @@ export function ExcelImportDialog({ tripId, revision, onImported }: {
       setError(undefined)
       setMode('append')
     }
-    setOpen(next)
+    onOpenChange?.(next)
+    if (!controlled) setInternalOpen(next)
   }
 
   async function downloadTemplate() {
@@ -145,9 +150,9 @@ export function ExcelImportDialog({ tripId, revision, onImported }: {
   }
 
   return <Dialog open={open} onOpenChange={openChanged}>
-    <DialogTrigger asChild><Button type="button" variant="outline" className="min-h-11 border-border">
+    {!controlled && <DialogTrigger asChild><Button type="button" variant="outline" className="min-h-11 border-border">
       <FileSpreadsheet aria-hidden="true" />{copy.trigger}
-    </Button></DialogTrigger>
+    </Button></DialogTrigger>}
     <DialogContent className="top-auto bottom-0 max-h-[92dvh] max-w-full translate-y-0 gap-3 overflow-y-auto overscroll-contain scroll-pb-20 rounded-t-2xl rounded-b-none bg-card p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:top-1/2 sm:bottom-auto sm:max-w-[29rem] sm:-translate-y-1/2 sm:rounded-2xl sm:p-6" showCloseButton={!saving}
       closeLabel={copy.close} onEscapeKeyDown={e => { if (busy.current) e.preventDefault() }}
       onPointerDownOutside={e => { if (busy.current || reading || preview) e.preventDefault() }}>
@@ -168,11 +173,12 @@ export function ExcelImportDialog({ tripId, revision, onImported }: {
                 {option === 'replace' ? copy.replaceHint : copy.appendHint}</span></span>
           </label>)}
         </fieldset>
-        <label htmlFor={fileId} className="flex min-h-14 cursor-pointer items-center justify-center gap-3 rounded-lg border border-dashed border-border px-3 py-2 text-sm focus-within:ring-2 focus-within:ring-ring">
-          <input ref={inputRef} id={fileId} type="file" name="workbook" disabled={saving || locked} className="sr-only"
+        <label htmlFor={fileId} className="relative flex min-h-14 cursor-pointer items-center justify-center gap-3 overflow-hidden rounded-lg border border-dashed border-border px-3 py-2 text-sm focus-within:ring-2 focus-within:ring-ring">
+          <input ref={inputRef} id={fileId} type="file" name="workbook" disabled={saving || locked}
+            className="absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0"
             accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={chooseFile} />
           <FileSpreadsheet size={18} aria-hidden="true" />
-          <span className="min-w-0"><strong>{copy.file}</strong><span className="block truncate text-muted-foreground">{preview?.name ?? copy.fileHint}</span></span>
+          <span className="pointer-events-none min-w-0"><strong>{copy.file}</strong><span className="block truncate text-muted-foreground">{preview?.name ?? copy.fileHint}</span></span>
         </label>
         {reading && <p role="status" className="text-sm">{copy.loading}</p>}
         {saving && <p role="status" className="text-sm">{copy.saving}</p>}

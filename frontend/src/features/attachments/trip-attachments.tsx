@@ -3,8 +3,9 @@ import { ImageIcon, Paperclip } from 'lucide-react'
 import { tripApi } from '@/shared/lib/api'
 import type { TripAttachment } from '@/shared/lib/contracts'
 import { useLanguage } from '@/shared/lib/i18n'
+import { cn } from '@/shared/lib/utils'
 import { Button } from '@/shared/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/shared/ui/dialog'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/shared/ui/dialog'
 
 type ReadState = { tripId: string; viewKey?: string; revision: number; items: TripAttachment[] }
 
@@ -37,8 +38,8 @@ export function TripAttachmentScope({ tripId, revision, viewKey, children }: {
   </AttachmentContext.Provider>
 }
 
-function ProtectedPicture({ item, tripId, viewKey, label }: {
-  item: TripAttachment; tripId: string; viewKey?: string; label: string
+function ProtectedPicture({ item, tripId, viewKey, label, className, quiet }: {
+  item: TripAttachment; tripId: string; viewKey?: string; label: string; className?: string; quiet?: boolean
 }) {
   const { language } = useLanguage()
   const [src, setSrc] = useState('')
@@ -61,16 +62,22 @@ function ProtectedPicture({ item, tripId, viewKey, label }: {
       if (url) URL.revokeObjectURL(url)
     }
   }, [tripId, item.id, item.mimeType, viewKey])
-  if (error) return <p role="status" className="text-sm text-destructive">
-    {language === 'vi' ? 'Không thể mở hình ảnh. Hãy kiểm tra quyền truy cập hoặc mở lại.' : 'Could not open this image. Check access or reopen it.'}
-  </p>
-  if (!src) return <p role="status" className="text-sm text-muted-foreground">{language === 'vi' ? 'Đang tải ảnh…' : 'Loading image…'}</p>
-  return <img src={src} alt={label} onError={() => setError(true)} className="max-h-96 w-full rounded-lg object-contain" />
+  if (error) return quiet ? <span className={cn('block bg-destructive/10', className)} aria-hidden="true" />
+    : <p role="status" className="text-sm text-destructive">
+      {language === 'vi' ? 'Không thể mở hình ảnh. Hãy kiểm tra quyền truy cập hoặc mở lại.' : 'Could not open this image. Check access or reopen it.'}
+    </p>
+  if (!src) return quiet
+    ? <span className={cn('block animate-pulse bg-muted', className)} aria-hidden="true" />
+    : <p role="status" className="text-sm text-muted-foreground">{language === 'vi' ? 'Đang tải ảnh…' : 'Loading image…'}</p>
+  return <img src={src} alt={label} onError={() => setError(true)} className={className} />
 }
 
-export function EntryAttachments({ targetId, title, receipt = false, emptyLabel }: { targetId: string; title: string; receipt?: boolean; emptyLabel?: string }) {
+export function EntryAttachments({ targetId, title, receipt = false, emptyLabel, wide = false }: {
+  targetId: string; title: string; receipt?: boolean; emptyLabel?: string; wide?: boolean
+}) {
   const scope = useContext(AttachmentContext)
   const { language } = useLanguage()
+  const [open, setOpen] = useState<number | null>(null)
   if (!scope) return null
   const items = scope.items.filter(item => (receipt ? item.expenseId : item.entryId) === targetId)
   if (!items.length) return emptyLabel
@@ -79,18 +86,35 @@ export function EntryAttachments({ targetId, title, receipt = false, emptyLabel 
   const label = receipt ? (language === 'vi' ? 'Hóa đơn' : 'Receipt')
     : (language === 'vi' ? `${items.length} ảnh` : `${items.length} ${items.length === 1 ? 'photo' : 'photos'}`)
   const Icon = receipt ? Paperclip : ImageIcon
-  return <Dialog>
-    <DialogTrigger asChild><Button type="button" variant="outline" size="sm" className="mt-1 h-11 lg:h-8"
-      aria-label={`${label}: ${title}`}><Icon aria-hidden="true" />{label}</Button></DialogTrigger>
-    <DialogContent className="max-h-[90dvh] overflow-y-auto overscroll-contain bg-card"
-      closeLabel={language === 'vi' ? 'Đóng' : 'Close'}>
-      <DialogHeader>
-        <DialogTitle>{label}</DialogTitle>
-        <DialogDescription>{title}</DialogDescription>
-      </DialogHeader>
-      <ul className="grid gap-3">{items.map((item, index) => <li key={item.id}>
-        <ProtectedPicture item={item} tripId={scope.tripId} viewKey={scope.viewKey} label={`${title} · ${index + 1}`} />
-      </li>)}</ul>
-    </DialogContent>
-  </Dialog>
+  const viewing = open != null ? items[open] : undefined
+  return <>
+    <ul className={cn('flex flex-wrap gap-2', wide && 'grid grid-cols-1')}>
+      {items.map((item, index) => <li key={item.id} className={wide ? 'min-w-0' : undefined}>
+        <button type="button" className={cn(
+          'overflow-hidden rounded-md border border-border-subtle bg-muted p-0 focus-visible:ring-2 focus-visible:ring-ring',
+          wide ? 'block w-full' : 'block shrink-0',
+        )}
+          aria-label={`${label}: ${title} · ${index + 1}`}
+          onClick={() => setOpen(index)}>
+          <ProtectedPicture item={item} tripId={scope.tripId} viewKey={scope.viewKey} label="" quiet
+            className={wide ? 'aspect-[4/3] max-h-40 w-full object-cover object-top' : 'h-[72px] w-24 object-cover object-top'} />
+        </button>
+      </li>)}
+    </ul>
+    <Dialog open={open != null} onOpenChange={next => { if (!next) setOpen(null) }}>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto overscroll-contain bg-card"
+        closeLabel={language === 'vi' ? 'Đóng' : 'Close'}>
+        <DialogHeader>
+          <DialogTitle className="inline-flex items-center gap-2"><Icon aria-hidden="true" className="size-4" />{label}</DialogTitle>
+          <DialogDescription>{title}{viewing && items.length > 1 ? ` · ${(open ?? 0) + 1} / ${items.length}` : ''}</DialogDescription>
+        </DialogHeader>
+        {viewing && <ProtectedPicture item={viewing} tripId={scope.tripId} viewKey={scope.viewKey}
+          label={`${title} · ${(open ?? 0) + 1}`} className="max-h-96 w-full rounded-lg object-contain" />}
+        {items.length > 1 && <div className="flex justify-between gap-2">
+          <Button type="button" variant="outline" disabled={(open ?? 0) <= 0} onClick={() => setOpen(index => Math.max(0, (index ?? 0) - 1))}>‹</Button>
+          <Button type="button" variant="outline" disabled={(open ?? 0) >= items.length - 1} onClick={() => setOpen(index => Math.min(items.length - 1, (index ?? 0) + 1))}>›</Button>
+        </div>}
+      </DialogContent>
+    </Dialog>
+  </>
 }

@@ -125,6 +125,25 @@ class MigrationTests(TestCase):
             self.assertEqual(conn.execute("SELECT day_part FROM activities").fetchone()["day_part"], "evening")
         self.assertEqual(status(db)[-1], VERSIONS[-1])
 
+    def test_downgrade_refuses_to_discard_saved_activity_pins(self):
+        db = PostgresDatabase(create_schema(self))
+        trip = "10000000-0000-0000-0000-000000000003"
+        day = "10000000-0000-0000-0000-000000000004"
+        activity = "10000000-0000-0000-0000-000000000005"
+        with db.connect() as conn:
+            conn.execute("INSERT INTO trips (id, title, start_date, end_date) VALUES (%s, 'Saved', '2027-01-01', '2027-01-01')", (trip,))
+            conn.execute("INSERT INTO itinerary_days (id, trip_id, date, position) VALUES (%s, %s, '2027-01-01', 0)", (day, trip))
+            conn.execute(
+                "INSERT INTO activities (id, trip_id, day_id, title, time, location, notes, lat, lng) "
+                "VALUES (%s, %s, %s, 'Visit', '', 'Chợ', '', 11.94, 108.44)",
+                (activity, trip, day),
+            )
+        with self.assertRaisesRegex(RaiseException, "saved activity pins"):
+            migrate(db, 18)
+        with db.connect() as conn:
+            self.assertEqual(conn.execute("SELECT lat, lng FROM activities").fetchone(), {"lat": 11.94, "lng": 108.44})
+        self.assertEqual(status(db)[-1], VERSIONS[-1])
+
     def test_downgrade_refuses_to_discard_roster_rows(self):
         db = PostgresDatabase(create_schema(self))
         trip = "10000000-0000-0000-0000-000000000003"

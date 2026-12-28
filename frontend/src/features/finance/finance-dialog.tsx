@@ -6,6 +6,8 @@ import type { MessageKey } from '@/shared/lib/messages'
 import { Button } from '@/shared/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/shared/ui/dialog'
 import { Input } from '@/shared/ui/input'
+import { NumberInput } from '@/shared/ui/number-input'
+import { formatNumberInput } from '@/shared/lib/number-input'
 import { Label } from '@/shared/ui/label'
 import { Textarea } from '@/shared/ui/textarea'
 import { financeCopy } from './copy'
@@ -35,7 +37,9 @@ export function FinanceDialog({ editor, trip, close, updated }: {
   const expense = editor.mode === 'expense' ? editor.item : undefined
   const contribution = editor.mode === 'contribution' ? editor.item : undefined
   const [title, setTitle] = useState(expense?.title ?? '')
-  const [amount, setAmount] = useState(editor.mode === 'fund' ? editor.amount : expense?.amount ?? contribution?.amount ?? '')
+  const [amount, setAmount] = useState(() => formatNumberInput(
+    editor.mode === 'fund' ? editor.amount : expense?.amount ?? contribution?.amount ?? '',
+  ))
   const [date, setDate] = useState(expense?.date ?? contribution?.date ?? '')
   const [time, setTime] = useState(expense?.time ?? '')
   const [member, setMember] = useState(expense?.payerId ?? contribution?.memberId ?? '')
@@ -132,9 +136,9 @@ export function FinanceDialog({ editor, trip, close, updated }: {
             </select></Field>
           </>}
           <Field id="finance-amount" text={c.amount}>
-            <Input id="finance-amount" required inputMode="numeric" maxLength={80} value={amount}
+            <NumberInput id="finance-amount" required maxLength={80} value={amount}
               aria-invalid={invalidAmount || undefined} aria-describedby={invalidAmount ? 'finance-amount-error' : undefined}
-              onChange={e => { setAmount(e.target.value); setInvalidAmount(false) }} className="min-h-11 bg-card" />
+              onChange={next => { setAmount(next); setInvalidAmount(false) }} className="min-h-11 bg-card" />
             {invalidAmount && <p id="finance-amount-error" role="alert" className="text-sm text-destructive">{c.invalidAmount}</p>}
           </Field>
           {editor.mode === 'contribution' && <Field id="finance-kind" text={c.kind}>

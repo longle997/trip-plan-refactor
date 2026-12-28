@@ -193,7 +193,8 @@ export const tripApi = {
     const response = await requestResponse('/trips/' + encodeURIComponent(tripId) + '/attachments/' + encodeURIComponent(attachmentId), {
       signal, headers: viewKey ? { 'X-Trip-View-Key': viewKey } : undefined,
     }, mimeType)
-    if (!['image/png', 'image/jpeg'].includes(mimeType) || response.headers.get('Content-Type') !== mimeType) {
+    const delivered = (response.headers.get('Content-Type') || '').split(';', 1)[0].trim()
+    if (!['image/png', 'image/jpeg'].includes(mimeType) || !['image/png', 'image/jpeg'].includes(delivered)) {
       throw new Error('Unexpected attachment media type')
     }
     return response.blob()

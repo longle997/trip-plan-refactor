@@ -1,4 +1,4 @@
-import { useId, useRef } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useLanguage } from '@/shared/lib/i18n'
 import { Button } from '@/shared/ui/button'
 import { Label } from '@/shared/ui/label'
@@ -14,6 +14,16 @@ export function PhotoPicker({ label, photo, invalid, onSelect }: {
   const vi = language === 'vi'
   const id = useId()
   const input = useRef<HTMLInputElement>(null)
+  const [preview, setPreview] = useState('')
+  useEffect(() => {
+    if (!photo) {
+      setPreview('')
+      return undefined
+    }
+    const url = URL.createObjectURL(photo)
+    setPreview(url)
+    return () => URL.revokeObjectURL(url)
+  }, [photo])
   return <div className="grid min-w-0 gap-1.5">
     <p className="text-xs font-semibold text-muted-foreground">{label} <span className="font-normal">· {t('optionalField')}</span></p>
     <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -35,6 +45,7 @@ export function PhotoPicker({ label, photo, invalid, onSelect }: {
         input.current?.focus()
       }}>{vi ? 'Bỏ ảnh đã chọn' : 'Clear selected image'}</Button>}
     </div>
+    {preview && <img src={preview} alt="" className="h-[72px] w-24 rounded-md border border-border-subtle object-cover object-top" />}
     {invalid && <p id={id + '-error'} role="alert" className="text-sm text-destructive">
       {vi ? 'Chọn ảnh PNG, JPEG, GIF hoặc WebP không quá 20 MB.' : 'Choose a PNG, JPEG, GIF, or WebP image up to 20 MB.'}
     </p>}

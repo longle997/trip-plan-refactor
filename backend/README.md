@@ -23,6 +23,7 @@ Configure the following in the backend environment (not in Git):
   `http://127.0.0.1:5173`). A loopback origin limits the API to this machine. A
   hosted deployment sets its public `https://` origin.
 - `TRIPPLAN_TEST_DATABASE_URL`: known disposable loopback PostgreSQL DSN for regression tests.
+- `VIETMAP_ENABLED` and `VIETMAP_API_KEY`: server-only. When both are set, Vietnam destinations use Vietmap Autocomplete (Nominatim remains the international and fallback provider). Never set a `VITE_VIETMAP` browser variable.
 
 ```sh
 cd backend

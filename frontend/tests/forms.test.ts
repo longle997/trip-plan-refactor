@@ -28,7 +28,7 @@ test('trip form rejects bogus, reversed and overlong date ranges', () => {
 
 test('activity form trims only and leaves optional empty values as strings', () => {
   assert.deepEqual(validateActivity({ title: '  Đi dạo ', time: '', location: ' Hồ Xuân Hương   ', notes: '  ' }), {
-    data: { title: 'Đi dạo', time: '', location: 'Hồ Xuân Hương', notes: '' }
+    data: { title: 'Đi dạo', time: '', location: 'Hồ Xuân Hương', notes: '', lat: null, lng: null, mapUrl: '' }
   })
   assert.deepEqual(validateActivity({ title: '  ', time: '', location: '', notes: '' }), { error: 'titleRequired' })
   assert.deepEqual(validateActivity({ title: 'Bữa tối', time: '25:20', location: '', notes: '' }), { error: 'timeInvalid' })
