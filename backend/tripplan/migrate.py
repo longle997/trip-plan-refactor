@@ -7,7 +7,7 @@ from psycopg.rows import DictRow
 
 from .repositories.database import PostgresDatabase, database_url
 
-VERSIONS = tuple(range(1, 21))
+VERSIONS = tuple(range(1, 23))
 MIGRATION_LOCK = 45821027
 
 

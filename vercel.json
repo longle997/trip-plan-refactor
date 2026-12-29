@@ -14,6 +14,12 @@
   },
   "rewrites": [
     { "source": "/api/(.*)", "destination": { "service": "backend" } },
+    { "source": "/mcp", "destination": { "service": "backend" } },
+    { "source": "/.well-known/(.*)", "destination": { "service": "backend" } },
+    { "source": "/oauth/authorize", "destination": { "service": "backend" } },
+    { "source": "/oauth/token", "destination": { "service": "backend" } },
+    { "source": "/oauth/jwks", "destination": { "service": "backend" } },
+    { "source": "/oauth/register", "destination": { "service": "backend" } },
     { "source": "/(.*)", "destination": { "service": "frontend" } }
   ]
 }

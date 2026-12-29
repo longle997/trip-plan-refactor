@@ -32,10 +32,12 @@ class ApiAccess:
             await send(message)
 
         origin = Headers(scope=scope).get("origin")
+        path = scope.get("path") or ""
         foreign_write = (
             scope["method"] not in _SAFE_METHODS
             and origin is not None
             and origin != self.frontend_origin
+            and not _plugin_write_path(path)
         )
         outside_machine = self.local_only and not _is_local_peer(scope.get("client"))
         if outside_machine or foreign_write:
@@ -45,6 +47,13 @@ class ApiAccess:
             return
 
         await self.app(scope, receive, no_cache if scope["path"].startswith("/api/") else send)
+
+
+_PLUGIN_WRITE_PATHS = {"/mcp", "/oauth/token", "/oauth/register"}
+
+
+def _plugin_write_path(path: str) -> bool:
+    return path in _PLUGIN_WRITE_PATHS or path.startswith("/.well-known/")
 
 
 def _is_local_peer(client: tuple[str, int] | None) -> bool:

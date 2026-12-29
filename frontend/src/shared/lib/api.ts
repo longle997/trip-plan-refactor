@@ -248,3 +248,53 @@ export const tripApi = {
 export const sessionApi = {
   get(signal?: AbortSignal) { return request<{ signedIn: boolean }>('/session', { signal }) },
 }
+
+export type AgentActivityView = {
+  title: string
+  time?: string
+  location?: string
+  notes?: string
+  dayPart?: string | null
+  locationId?: string | null
+}
+
+export type AgentDraftView = {
+  draftId: string
+  revision: number
+  contentHash: string
+  operationId: string
+  state: string
+  expiresAt: string
+  approvalUrl: string
+  itinerary: {
+    title: string
+    startDate?: string | null
+    endDate?: string | null
+    itineraryMode?: string
+    days: { date?: string | null; activities: AgentActivityView[] }[]
+  }
+}
+
+export const agentApi = {
+  getDraft(id: string, signal?: AbortSignal) {
+    return request<AgentDraftView>('/ai/drafts/' + encodeURIComponent(id), { signal })
+  },
+  decideDraft(id: string, approve: boolean) {
+    return request<AgentDraftView>('/ai/drafts/' + encodeURIComponent(id) + '/decision', {
+      method: 'POST', body: JSON.stringify({ approve }),
+    })
+  },
+  consent(body: {
+    clientId: string
+    redirectUri: string
+    codeChallenge: string
+    state?: string
+    resource?: string | null
+    scope?: string
+    approve: boolean
+  }) {
+    return request<{ redirect: string }>('/oauth/consent', {
+      method: 'POST', body: JSON.stringify(body),
+    })
+  },
+}
