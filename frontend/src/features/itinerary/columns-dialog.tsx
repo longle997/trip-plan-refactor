@@ -23,10 +23,11 @@ const kindLabel = {
 
 type Draft = Omit<ItineraryColumn, 'options'> & { choices: string }
 
-export function ColumnsDialog({ editor, close, save }: {
+export function ColumnsDialog({ editor, close, save, hint = 'columnsHint' }: {
   editor: ColumnsEditor
   close: () => void
   save: (value: ItineraryColumnsEdit) => Promise<void>
+  hint?: MessageKey
 }) {
   const { t } = useLanguage()
   const [draft, setDraft] = useState<Draft[]>(() => editor.columns.map(({ options, ...column }) =>
@@ -91,7 +92,7 @@ export function ColumnsDialog({ editor, close, save }: {
       onPointerDownOutside={event => { if (pending) event.preventDefault() }}>
       <DialogHeader className="pr-11 text-left">
         <DialogTitle className="font-serif text-2xl font-normal">{t('manageColumns')}</DialogTitle>
-        <DialogDescription>{t('columnsHint')}</DialogDescription>
+        <DialogDescription>{t(hint)}</DialogDescription>
       </DialogHeader>
       <form className="grid gap-4" onSubmit={submit}>
         <fieldset disabled={pending || stale || confirm} className="grid min-w-0 gap-3">

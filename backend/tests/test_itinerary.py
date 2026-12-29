@@ -46,7 +46,7 @@ class ItineraryApiTests(TestCase):
         self.assertEqual(len({day["id"] for day in trip["days"]}), 4)
         self.assertEqual(self.client.get(f'/api/trips/{trip["id"]}').json(), trip)
         self.assertEqual(self.client.get("/api/trips").json(), [{
-            key: trip[key] for key in ("id", "title", "startDate", "endDate", "access")
+            key: trip[key] for key in ("id", "title", "startDate", "endDate", "access", "timeZone")
         }])
 
     def test_create_trip_can_be_undated_with_a_saved_itinerary_mode(self):

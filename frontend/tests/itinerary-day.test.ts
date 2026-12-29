@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  effectiveTripTimeZone,
   forgetSelectedDay,
   initialSelectedDayId,
   isHomNayDay,
@@ -12,6 +13,7 @@ import {
   resetSelectedDays,
   todayIsoInTripZone,
   tripDayIncludesToday,
+  vietnamTimeZoneHint,
 } from '../src/features/itinerary/itinerary-day.ts'
 
 const days = [
@@ -24,6 +26,13 @@ test('iso date in a trip time zone follows that zone calendar', () => {
   const when = new Date('2026-07-17T18:30:00Z')
   assert.equal(isoDateInTimeZone('Asia/Tokyo', when), '2026-07-18')
   assert.equal(isoDateInTimeZone('America/New_York', when), '2026-07-17')
+})
+
+test('vietnam destinations infer Ho Chi Minh time when no trip zone is stored', () => {
+  assert.equal(vietnamTimeZoneHint('Đà Lạt'), 'Asia/Ho_Chi_Minh')
+  assert.equal(vietnamTimeZoneHint('Tokyo'), null)
+  assert.equal(effectiveTripTimeZone({ timeZone: 'Asia/Tokyo', title: 'Đà Lạt' }), 'Asia/Tokyo')
+  assert.equal(effectiveTripTimeZone({ title: 'Đà Lạt bốn ngày' }), 'Asia/Ho_Chi_Minh')
 })
 
 test('hôm nay compares against trip zone and hides off-trip', () => {

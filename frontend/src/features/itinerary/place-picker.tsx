@@ -38,6 +38,8 @@ export function PlacePicker({
   className,
   searchPlaces = defaultSearchPlaces,
   resolvePlace = defaultResolvePlace,
+  onLabelChange,
+  onPinChange,
 }: {
   name?: string
   defaultValue?: string
@@ -51,6 +53,8 @@ export function PlacePicker({
   className?: string
   searchPlaces?: typeof defaultSearchPlaces
   resolvePlace?: typeof defaultResolvePlace
+  onLabelChange?: (label: string) => void
+  onPinChange?: (pin: { lat: string; lng: string } | null) => void
 }) {
   const { language } = useLanguage()
   const listId = useId()
@@ -77,12 +81,18 @@ export function PlacePicker({
     setOpen(false)
   }
 
+  function notify(nextPin: PlacePin | null, label: string) {
+    onLabelChange?.(label)
+    onPinChange?.(persistPin && nextPin ? { lat: String(nextPin.lat), lng: String(nextPin.lng) } : null)
+  }
+
   function applyPin(next: { lat?: number; lng?: number; name?: string; map?: string } | null, label?: string) {
     const confirmed = next ? asPin(next.lat, next.lng, label || next.name || query) : null
     if (confirmed && next?.map) confirmed.map = next.map
     setPin(confirmed)
     const nextLabel = confirmed?.name || label || next?.name
     if (nextLabel) setQuery(nextLabel)
+    notify(confirmed, nextLabel || query)
   }
 
   function invalidateLookups() {
@@ -146,10 +156,12 @@ export function PlacePicker({
         else {
           setPin(null)
           setQuery(item.name || query)
+          notify(null, item.name || query)
         }
       } catch {
         setPin(null)
         setQuery(item.name || query)
+        notify(null, item.name || query)
       } finally {
         setLoading(false)
       }
@@ -167,10 +179,14 @@ export function PlacePicker({
     setSearched(false)
     const parsed = parseMapsPin(value)
     if (parsed) {
-      setPin({ ...parsed, name: parsed.name || value.trim() })
+      const next = { ...parsed, name: parsed.name || value.trim() }
+      setPin(next)
+      notify(next, value)
       return
     }
-    if (pin && value.trim() !== pin.name) setPin(null)
+    const cleared = pin && value.trim() !== pin.name ? null : pin
+    if (cleared !== pin) setPin(cleared)
+    notify(cleared, value)
   }
 
   function useOpenStreetMap() {
@@ -186,6 +202,7 @@ export function PlacePicker({
     setPin(null)
     closeList()
     setSearched(false)
+    notify(null, query)
   }
 
   const showStatus = open && !loading && searched && (unavailable || matches.length === 0)

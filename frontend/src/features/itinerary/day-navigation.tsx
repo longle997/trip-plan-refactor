@@ -3,14 +3,14 @@ import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react'
 import type { TripDay } from '@/shared/lib/contracts'
 import { useLanguage } from '@/shared/lib/i18n'
 import { Button } from '@/shared/ui/button'
-import { deviceTimeZone, isHomNayDay, msUntilNextMidnightInTimeZone } from './itinerary-day'
+import { effectiveTripTimeZone, isHomNayDay, msUntilNextMidnightInTimeZone } from './itinerary-day'
 import { formatNavigationDate } from './navigation-date'
 
 type DayNavigationProps = {
   days: TripDay[]
   selectedDayId: string | null
   onSelect: (dayId: string | null) => void
-  trip?: { timeZone?: string | null }
+  trip?: { timeZone?: string | null; city?: string; title?: string }
 }
 
 export function DayNavigation({ days, selectedDayId, onSelect, trip }: DayNavigationProps) {
@@ -22,7 +22,7 @@ export function DayNavigation({ days, selectedDayId, onSelect, trip }: DayNaviga
   const [tick, setTick] = useState(0)
 
   useEffect(() => {
-    const wait = Math.max(1000, msUntilNextMidnightInTimeZone(trip?.timeZone || deviceTimeZone()))
+    const wait = Math.max(1000, msUntilNextMidnightInTimeZone(effectiveTripTimeZone(trip)))
     const id = window.setTimeout(() => setTick(value => value + 1), wait)
     return () => window.clearTimeout(id)
   }, [tick, trip?.timeZone])

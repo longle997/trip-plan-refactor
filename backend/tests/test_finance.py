@@ -279,3 +279,31 @@ class FinanceTests(TestCase):
         self.assertEqual(self.snapshot()["sections"], [
             *previous[:3], {"id":"expenses","visible":True}, *previous[3:], {"id":"polls","visible":True},
         ])
+
+    def test_expense_custom_columns_do_not_change_settlement(self):
+        payer = self.member("An")
+        column = str(uuid4())
+        columns = [{"id": column, "label": "Nơi", "kind": "location", "options": []}]
+        saved = self.client.put(self.path + "/section-columns/expense", json={
+            "columns": columns, "confirmRemovedIds": [],
+            "expectedRevision": self.snapshot()["revision"],
+        })
+        self.assertEqual(saved.status_code, 200, saved.text[:400])
+        self.assertEqual(saved.json()["sectionData"]["builtinColumns"]["expense"], columns)
+        before = self.write("POST", "/expenses", **self.expense(payer, values={column: "Chợ Đà Lạt"}))
+        self.assertEqual(before.status_code, 201, before.text[:400])
+        finance = before.json()["finance"]
+        self.assertEqual(finance["expenses"][0]["values"][column], "Chợ Đà Lạt")
+        settlement = finance["settlement"]
+        renamed = self.client.put(self.path + "/section-columns/expense", json={
+            "columns": [{**columns[0], "label": "Địa điểm"}], "confirmRemovedIds": [],
+            "expectedRevision": self.snapshot()["revision"],
+        }).raise_for_status().json()
+        self.assertEqual(renamed["finance"]["settlement"], settlement)
+        self.assertEqual(renamed["finance"]["expenses"][0]["values"][column], "Chợ Đà Lạt")
+        cleared = self.client.put(self.path + "/section-columns/expense", json={
+            "columns": [], "confirmRemovedIds": [column],
+            "expectedRevision": self.snapshot()["revision"],
+        }).raise_for_status().json()
+        self.assertEqual(cleared["finance"]["expenses"][0]["values"], {})
+        self.assertEqual(cleared["finance"]["settlement"], settlement)

@@ -1,11 +1,13 @@
 import { useRef, useState } from 'react'
-import { Coins, Plus, UsersRound } from 'lucide-react'
+import { Coins, Columns3, Plus, UsersRound } from 'lucide-react'
+import { tripApi } from '@/shared/lib/api'
 import type { Trip } from '@/shared/lib/contracts'
 import { useLanguage } from '@/shared/lib/i18n'
 import { cn } from '@/shared/lib/utils'
 import { Button } from '@/shared/ui/button'
 import { Input } from '@/shared/ui/input'
 import { Label } from '@/shared/ui/label'
+import { ColumnsDialog } from '@/features/itinerary/columns-dialog'
 import { matchesSectionSearch } from '@/features/trip-sections/search'
 import { financeCopy } from './copy'
 import { FinanceDialog, type FinanceEditor } from './finance-dialog'
@@ -19,6 +21,7 @@ export function FinancePanel({ trip, updated }: { trip: Trip; updated: (trip: Tr
   const [showBalances, setShowBalances] = useState(false)
   const [query, setQuery] = useState('')
   const [editor, setEditor] = useState<FinanceEditor>()
+  const [columns, setColumns] = useState<{ revision: number }>()
   const triggerRef = useRef<HTMLButtonElement>(null)
   const headingRef = useRef<HTMLHeadingElement>(null)
   const resultRef = useRef<HTMLDivElement>(null)
@@ -33,7 +36,11 @@ export function FinancePanel({ trip, updated }: { trip: Trip; updated: (trip: Tr
     setEditor(undefined)
     requestAnimationFrame(() => (trigger?.isConnected ? trigger : headingRef.current)?.focus())
   }
-  const matching = expenses.filter(expense => matchesSectionSearch([expense.title, expense.payerName, expense.notes, expense.date ?? ''], query))
+  const expenseColumns = trip.sectionData.builtinColumns?.expense ?? []
+  const matching = expenses.filter(expense => matchesSectionSearch([
+    expense.title, expense.payerName, expense.notes, expense.date ?? '',
+    ...Object.values(expense.values ?? {}),
+  ], query))
   const metrics = [
     { name: c.totalFund, amount: total.toString(), icon: UsersRound },
     { name: c.spent, amount: settlement.expenseTotal, icon: Coins },
@@ -48,6 +55,8 @@ export function FinancePanel({ trip, updated }: { trip: Trip; updated: (trip: Tr
         {canEdit && !canRecord && <p className="mt-2 text-sm font-medium text-primary">{c.missingMembers}</p>}
       </div>
       {(canEdit || tab === 'settlement') && <div className="fixed inset-x-0 bottom-[calc(var(--workspace-dock-height)+env(safe-area-inset-bottom))] z-10 flex gap-2 border-t border-border bg-background px-4 py-2 md:static md:flex-col md:items-start md:border-0 md:bg-transparent md:p-0">
+        {canEdit && tab === 'expenses' && <Button variant="outline" className="min-h-11 flex-1 text-xs font-semibold md:min-h-8 md:flex-none"
+          onClick={() => setColumns({ revision: trip.revision })}><Columns3 aria-hidden="true" />{c.showTools}</Button>}
         {canEdit && <Button disabled={!canRecord} className="min-h-11 flex-1 font-bold md:min-h-8 md:flex-none" onClick={e =>
           setEditorFrom({ mode: tab === 'expenses' ? 'expense' : 'contribution', revision: trip.revision }, e.currentTarget)}>
           <Plus aria-hidden="true" />{tab === 'expenses' ? c.addExpense : c.addContribution}
@@ -94,5 +103,9 @@ export function FinancePanel({ trip, updated }: { trip: Trip; updated: (trip: Tr
       {showBalances && <div ref={resultRef} tabIndex={-1}><Settlement snapshot={settlement} c={c} locale={locale} /></div>}
     </div>}
     {editor && canEdit && <FinanceDialog editor={editor} trip={trip} close={close} updated={updated} />}
+    {canEdit && columns && <ColumnsDialog editor={{ columns: expenseColumns, revision: columns.revision }}
+      hint="expenseColumnsHint"
+      close={() => setColumns(undefined)}
+      save={async draft => updated(await tripApi.saveSectionColumns(trip.id, 'expense', draft))} />}
   </section>
 }

@@ -14,6 +14,8 @@ import { financeCopy } from './copy'
 import { parseVnd } from './presentation'
 import { readPhoto } from '../attachments/photo-file'
 import { PhotoPicker } from '../attachments/photo-picker'
+import { PlacePicker } from '../itinerary/place-picker'
+import { tripCity } from '../itinerary/weather'
 
 export type FinanceEditor = { revision: number } & (
   | { mode: 'expense'; item?: Expense }
@@ -55,6 +57,8 @@ export function FinanceDialog({ editor, trip, close, updated }: {
   const [kind, setKind] = useState(contribution?.kind ?? 'additional')
   const [notes, setNotes] = useState(expense?.notes ?? '')
   const [receipt, setReceipt] = useState<File>()
+  const expenseColumns = trip.sectionData.builtinColumns?.expense ?? []
+  const [customValues, setCustomValues] = useState<Record<string, string>>(() => expense?.values ?? {})
   const [receiptError, setReceiptError] = useState(false)
   const [activity, setActivity] = useState(expense?.activityId ?? '')
   const [pending, setPending] = useState(false)
@@ -109,6 +113,7 @@ export function FinanceDialog({ editor, trip, close, updated }: {
               }
               result = await tripApi.saveExpense(trip.id, { title: title.trim(), amount: amountValue!, date: date || null, time, payerId: member,
                 splitMode: split, participantIds: split === 'all' ? [] : participants, notes: notes.trim(), activityId: activity || null,
+                values: Object.fromEntries(expenseColumns.map(column => [column.id, (customValues[column.id] ?? '').trim()])),
                 ...(upload ? { receipt: upload } : {}) }, revision, expense?.id)
               break
             }
@@ -170,6 +175,21 @@ export function FinanceDialog({ editor, trip, close, updated }: {
             {activities.length > 0 && <Field id="finance-activity" text={c.activity}><select id="finance-activity" className={selectClass} value={activity} onChange={e => setActivity(e.target.value)}>
               <option value="">{c.noActivity}</option>{activities.map(item => <option key={item.id} value={item.id}>{item.title}{item.date ? ' · ' + item.date : ''}</option>)}
             </select></Field>}
+            {expenseColumns.map(column => <Field key={column.id} id={'expense-col-' + column.id} text={column.label}>
+              {column.kind === 'select'
+                ? <select id={'expense-col-' + column.id} className={selectClass} value={customValues[column.id] ?? ''}
+                    onChange={e => setCustomValues(current => ({ ...current, [column.id]: e.target.value }))}>
+                    <option value="">—</option>
+                    {column.options.map(option => <option key={option} value={option}>{option}</option>)}
+                  </select>
+                : column.kind === 'location'
+                  ? <PlacePicker name={'expense-col-' + column.id} defaultValue={customValues[column.id] ?? ''}
+                      city={tripCity(trip)} persistPin={false}
+                      onLabelChange={next => setCustomValues(current => ({ ...current, [column.id]: next }))} />
+                : <Input id={'expense-col-' + column.id} type={column.kind === 'time' ? 'time' : 'text'} maxLength={160}
+                    className="min-h-11 bg-card" value={customValues[column.id] ?? ''}
+                    onChange={e => setCustomValues(current => ({ ...current, [column.id]: e.target.value }))} />}
+            </Field>)}
             <Field id="finance-notes" text={c.notes}><Textarea id="finance-notes" maxLength={500} className="min-h-11" value={notes} onChange={e => setNotes(e.target.value)} /></Field>
           </>}
         </fieldset>}

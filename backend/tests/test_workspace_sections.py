@@ -312,3 +312,54 @@ class WorkspaceSectionTests(TestCase):
         section = self.custom("Việc cần làm", []).raise_for_status().json()["sectionData"]["customSections"][0]["id"]
         self.row("custom", {"name": "A" * 120}, section=section).raise_for_status()
         self.assertEqual(self.row("custom", {"name": "A" * 121}, section=section).status_code, 422)
+
+    def test_lodging_pins_round_trip_and_other_locations_cannot_store_them(self):
+        saved = self.row("lodging", {
+            "name": "Nhà Mây", "location": "Đà Lạt", "lat": "11.94", "lng": "108.44",
+        }).raise_for_status().json()["sectionData"]["entries"][-1]["values"]
+        self.assertEqual(saved["lat"], "11.94")
+        self.assertEqual(saved["lng"], "108.44")
+        self.assertEqual(self.row("lodging", {"name": "Stay", "location": "Đà Lạt", "lat": "11.94"}).status_code, 422)
+        food = self.row("food", {"name": "Bánh căn", "location": "Chợ", "lat": "11.94", "lng": "108.44"})
+        self.assertEqual(food.status_code, 422)
+        label_only = self.row("lodging", {"name": "Không ghim", "location": "Đà Lạt"}).raise_for_status().json()
+        self.assertNotIn("lat", label_only["sectionData"]["entries"][-1]["values"])
+
+    def test_multiple_photos_and_editor_delete_with_revision(self):
+        from base64 import b64encode
+        from io import BytesIO
+
+        from PIL import Image
+
+        def upload(colour):
+            buffer = BytesIO()
+            with Image.new("RGB", (8, 8), colour) as picture:
+                picture.save(buffer, format="PNG")
+            return {"mimeType": "image/png", "dataBase64": b64encode(buffer.getvalue()).decode("ascii")}
+
+        created = self.owner.post(self.path + "/section-entries", json={
+            "kind": "lodging", "sectionId": None,
+            "values": {"name": "Nhà Mây", "location": "Đà Lạt"},
+            "photos": [upload("red"), upload("blue")],
+            "expectedRevision": self.snapshot()["revision"],
+        })
+        self.assertEqual(created.status_code, 201, created.text[:450])
+        entry = created.json()["sectionData"]["entries"][-1]
+        listing = [item for item in self.owner.get(self.path + "/attachments").json() if item["entryId"] == entry["id"]]
+        self.assertEqual(len(listing), 2)
+        share = self.owner.post(self.path + "/share-link").raise_for_status().json()["key"]
+        target = self.path + "/attachments/" + listing[0]["id"]
+        with TestClient(self.owner.app, base_url="http://localhost", client=("127.0.0.1", 0)) as viewer:
+            blocked = viewer.request("DELETE", target, headers={"X-Trip-View-Key": share}, json={
+                "expectedRevision": created.json()["revision"], "confirm": True,
+            })
+            self.assertEqual(blocked.status_code, 403)
+        stale = self.owner.request("DELETE", target, json={"expectedRevision": 0, "confirm": True})
+        self.assertEqual(stale.status_code, 409)
+        removed = self.owner.request("DELETE", target, json={
+            "expectedRevision": self.snapshot()["revision"], "confirm": True,
+        })
+        self.assertEqual(removed.status_code, 204)
+        remaining = [item for item in self.owner.get(self.path + "/attachments").json() if item["entryId"] == entry["id"]]
+        self.assertEqual(len(remaining), 1)
+        self.assertEqual(remaining[0]["id"], listing[1]["id"])

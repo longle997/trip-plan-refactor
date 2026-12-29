@@ -6,6 +6,7 @@ import { cn } from '@/shared/lib/utils'
 import { Brand } from '@/shared/ui/brand'
 import { CreateTripDialog } from '@/features/trips/create-trip-dialog'
 import { useSession } from '@/features/session/session-provider'
+import { otherRecentTrips, rememberRecentTrip, type RecentTrip } from './recent-trips'
 import { resolveSection } from './sections'
 import { sectionHash } from '@/features/sharing/share-link'
 
@@ -34,11 +35,18 @@ export function sectionLabel(trip: Trip, id: SectionId, t: ReturnType<typeof use
 
 export function WorkspaceNavigation({ trip, active, mobile }: { trip: Trip; active: SectionId; mobile?: boolean }) {
   const { t } = useLanguage()
-  const { state: session } = useSession()
+  const { state: session, userId } = useSession()
   const nav = useRef<HTMLElement>(null)
   const hash = useHash()
   const [overflow, setOverflow] = useState(false)
+  const [recent, setRecent] = useState<RecentTrip[]>([])
   const visibleCount = trip.sections.filter(item => item.visible).length
+  const signedIn = session.status === 'ready' && session.data.signedIn
+
+  useEffect(() => {
+    if (!userId || trip.access === 'viewer') return
+    setRecent(otherRecentTrips(rememberRecentTrip(userId, { id: trip.id, title: trip.title }), trip.id))
+  }, [userId, trip.id, trip.title, trip.access])
 
   useEffect(() => {
     const dock = nav.current
@@ -82,7 +90,6 @@ export function WorkspaceNavigation({ trip, active, mobile }: { trip: Trip; acti
     </span>}
   </div>
 
-  const signedIn = session.status === 'ready' && session.data.signedIn
   return <aside className="sticky top-0 hidden h-dvh w-64 flex-col gap-6 overflow-y-auto border-r border-border/70 bg-card px-4 pt-4 pb-2 lg:flex">
     <div className="px-2 py-2"><Brand workspace /></div>
     <div>
@@ -91,6 +98,11 @@ export function WorkspaceNavigation({ trip, active, mobile }: { trip: Trip; acti
         <MapPin className="size-4 shrink-0" aria-hidden="true" />
         <span className="min-w-0 wrap-break-word">{trip.title}</span>
       </p>
+      {signedIn && recent.map(item => <a key={item.id} href={'/trips/' + encodeURIComponent(item.id)}
+        className="mt-1 flex min-h-10 min-w-0 items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-muted-foreground hover:bg-secondary/60">
+        <MapPin className="size-4 shrink-0" aria-hidden="true" />
+        <span className="min-w-0 wrap-break-word">{item.title}</span>
+      </a>)}
     </div>
     <div className="border-t border-border/65 pt-4">
       <p className="mb-2 px-2 text-[11px] font-bold tracking-wider text-muted-foreground uppercase">{t('thisTrip')}</p>

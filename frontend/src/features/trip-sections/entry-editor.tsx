@@ -7,17 +7,20 @@ import { Input } from '@/shared/ui/input'
 import { NumberInput } from '@/shared/ui/number-input'
 import { formatNumberInput } from '@/shared/lib/number-input'
 import { Label } from '@/shared/ui/label'
+import { PlacePicker } from '../itinerary/place-picker'
 import { readPhoto } from '../attachments/photo-file'
 import { PhotoPicker } from '../attachments/photo-picker'
 import { WorkspaceDialog } from '../workspace/workspace-dialog'
+import { applyEntryPin, persistLocationPin } from './entry-location'
 import { addLabel, type Field } from './fields'
 
-export function EntryEditor({ kind, row, fields, remove, close, save, prefillName, photoOnly }: {
+export function EntryEditor({ kind, row, fields, remove, close, save, prefillName, photoOnly, city = '' }: {
   kind: EntryKind; row?: SectionEntry; fields: Field[]; remove?: () => Promise<void>
-  prefillName?: string; photoOnly?: boolean; close: () => void; save: (values: Record<string, string>, photo?: PhotoUpload) => Promise<void>
+  prefillName?: string; photoOnly?: boolean; city?: string; close: () => void
+  save: (values: Record<string, string>, photos?: PhotoUpload[]) => Promise<void>
 }) {
   const { t } = useLanguage()
-  const [photo, setPhoto] = useState<File>()
+  const [photos, setPhotos] = useState<File[]>([])
   const [invalidPhoto, setInvalidPhoto] = useState(false)
   const [values, setValues] = useState<Record<string, string>>(() => {
     const initial = row?.values ?? (kind === 'food' ? { eaten: 'no' } : prefillName ? { name: prefillName } : {})
@@ -26,10 +29,11 @@ export function EntryEditor({ kind, row, fields, remove, close, save, prefillNam
       return [key, field?.type === 'amount' ? formatNumberInput(value) : value]
     }))
   })
+  const [pin, setPin] = useState<{ lat?: string; lng?: string }>({ lat: row?.values.lat, lng: row?.values.lng })
   const isPhotoForm = kind === 'lodging' || kind === 'food' || kind === 'check-in'
   const photoLabel = t(kind === 'lodging' ? 'hotelPhoto' : kind === 'food' ? 'menuPhoto' : 'placePhoto')
-  const picker = <PhotoPicker label={photoLabel} photo={photo} invalid={invalidPhoto}
-    onSelect={(file, invalid) => { setPhoto(file); setInvalidPhoto(invalid) }} />
+  const picker = <PhotoPicker label={photoLabel} photos={photos} invalid={invalidPhoto} multiple={isPhotoForm}
+    onSelectFiles={(files, invalid) => { setPhotos(files); setInvalidPhoto(invalid) }} />
   const display = (label: Field['label']) => typeof label === 'string' ? t(label) : label.text
   const change = (key: string, value: string) => setValues(current => ({ ...current, [key]: value }))
 
@@ -45,6 +49,23 @@ export function EntryEditor({ kind, row, fields, remove, close, save, prefillNam
     </Label>
     const label = kind === 'lodging' && field.key === 'name' ? t('hotelFormName')
       : (kind === 'food' && field.key === 'price') || (kind === 'check-in' && field.key === 'fee') ? t('foodPrice') + ' (VND)' : display(field.label)
+    if (field.type === 'location') {
+      const keepPin = persistLocationPin(kind, field.key)
+      return <div key={id} className="grid min-w-0 gap-1.5">
+        <Label htmlFor={id} className={cn(isPhotoForm && 'gap-0.5 text-xs font-semibold text-muted-foreground')}>
+          {label}
+          {isPhotoForm && <span aria-hidden="true" className={required ? 'text-destructive' : 'font-normal'}>
+            {required ? '*' : ' · ' + t('optionalField')}
+          </span>}
+        </Label>
+        <PlacePicker name={field.key} defaultValue={values[field.key] ?? ''} city={city} required={required}
+          persistPin={keepPin}
+          defaultLat={keepPin && values.lat ? Number(values.lat) : null}
+          defaultLng={keepPin && values.lng ? Number(values.lng) : null}
+          onLabelChange={next => change(field.key, next)}
+          onPinChange={keepPin ? next => setPin(next ?? {}) : undefined} />
+      </div>
+    }
     return <div key={id} className="grid min-w-0 gap-1.5">
       <Label htmlFor={id} className={cn(isPhotoForm && 'gap-0.5 text-xs font-semibold text-muted-foreground')}>
         {label}
@@ -67,14 +88,19 @@ export function EntryEditor({ kind, row, fields, remove, close, save, prefillNam
     </div>
   }
 
+  async function uploads() {
+    if (!photos.length) return undefined
+    return Promise.all(photos.map(file => readPhoto(file)))
+  }
+
   if (remove) return <WorkspaceDialog title="sectionRemove" description="sectionRemoveHint"
     destructive submitLabel="sectionRemove" close={close} save={remove}>
     <p className="font-semibold break-words">{row?.values.name || t('sectionUntitled')}</p>
   </WorkspaceDialog>
 
   if (photoOnly && row) return <WorkspaceDialog title="addEntryPhoto" description="sectionEntryHint"
-    hideDescription submitLabel="sectionSave" close={close} disabled={!photo || invalidPhoto}
-    save={async () => { if (photo) await save(row.values, await readPhoto(photo)) }}>
+    hideDescription submitLabel="sectionSave" close={close} disabled={!photos.length || invalidPhoto}
+    save={async () => { const files = await uploads(); if (files) await save(row.values, files) }}>
     <p className="text-sm font-semibold wrap-break-word">{row.values.name}</p>
     {picker}
   </WorkspaceDialog>
@@ -84,12 +110,13 @@ export function EntryEditor({ kind, row, fields, remove, close, save, prefillNam
   return <WorkspaceDialog title={row ? 'sectionEdit' : kind === 'check-in' ? 'addCheckInTitle' : addLabel[kind]} description="sectionEntryHint"
     hideDescription={isPhotoForm} submitLabel={addingPhotoEntry ? (kind === 'lodging' ? 'addLodging' : 'sectionAdd') : 'sectionSave'}
     submitIcon={addingPhotoEntry ? <Plus aria-hidden="true" /> : undefined} close={close} disabled={invalidPhoto}
-    save={async () => save(Object.fromEntries(
-      fields.map(field => {
+    save={async () => {
+      const next = Object.fromEntries(fields.map(field => {
         const raw = (values[field.key] ?? '').trim()
         return [field.key, field.type === 'amount' ? raw.replaceAll(',', '') : raw]
-      }),
-    ), photo ? await readPhoto(photo) : undefined)}>
+      }))
+      await save(applyEntryPin(next, kind, pin), await uploads())
+    }}>
     {fields.map(field => {
       if (foodClose && field.key === 'closes') return null
       if (foodClose && field.key === 'opens') return <div key={field.key} className="grid gap-3">

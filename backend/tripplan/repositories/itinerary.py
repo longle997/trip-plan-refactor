@@ -16,7 +16,7 @@ from ..models.workbook import WorkbookImport
 from ..models.polls import BallotCast, Poll, PollEdit
 from ..models.workspace import BuiltinColumnKind, CustomSection, SectionData, SectionEntry
 from ..utils.calendar import inclusive_dates
-from .attachments import append_section_photo, write_expense_receipt, write_workbook_attachments
+from .attachments import append_section_photo, delete_section_photo, write_expense_receipt, write_workbook_attachments
 from .collaboration import AccessDenied, EditorRole, lock_for, role_for
 from .database import PostgresDatabase
 from .finance import (
@@ -65,9 +65,10 @@ class ItineraryRepository(Protocol):
     def update_section_columns(self, trip_id: UUID, actor: UUID, kind: BuiltinColumnKind, draft: ItineraryColumnsEdit) -> None: ...
     def save_section_entry(
         self, trip_id: UUID, actor: UUID, revision: int, entry: SectionEntry, *, edit: bool,
-        prepare_photo: Callable[[], PreparedImage] | None = None,
+        prepare_photos: Sequence[Callable[[], PreparedImage]] = (),
     ) -> bool: ...
     def delete_section_entry(self, trip_id: UUID, actor: UUID, revision: int, entry_id: UUID) -> bool: ...
+    def delete_attachment(self, trip_id: UUID, actor: UUID, revision: int, attachment_id: UUID) -> bool: ...
     def save_custom_section(self, trip_id: UUID, actor: UUID, revision: int, section: CustomSection, confirmed: list[UUID], *, edit: bool) -> bool: ...
     def save_member(self, trip_id: UUID, actor: UUID, revision: int, member: Member, *, edit: bool) -> bool: ...
     def delete_member(self, trip_id: UUID, actor: UUID, revision: int, member_id: UUID) -> bool: ...
@@ -178,7 +179,7 @@ class PostgresItineraryRepository:
     ) -> Snapshot | None:
         trip = conn.execute(
             f"SELECT t.id, t.title, d.start_date, d.end_date, t.revision, t.itinerary_mode, t.itinerary_columns, "
-            f"t.workspace_sections FROM trips t {DAY_RANGE} WHERE t.id = %s", (trip_id,),
+            f"t.workspace_sections, t.time_zone FROM trips t {DAY_RANGE} WHERE t.id = %s", (trip_id,),
         ).fetchone()
         if trip is None:
             return None
@@ -275,13 +276,13 @@ class PostgresItineraryRepository:
 
     def save_section_entry(
         self, trip_id: UUID, actor: UUID, revision: int, entry: SectionEntry, *, edit: bool,
-        prepare_photo: Callable[[], PreparedImage] | None = None,
+        prepare_photos: Sequence[Callable[[], PreparedImage]] = (),
     ) -> bool:
         with self.db.connect() as conn:
             self._lock_revision(conn, trip_id, actor, revision)
             saved = write_entry(conn, trip_id, entry, edit=edit)
             if saved:
-                if prepare_photo is not None:
+                for prepare_photo in prepare_photos:
                     append_section_photo(conn, trip_id, entry.id, entry.kind, prepare_photo())
                 self._bump(conn, trip_id)
             return saved
@@ -290,6 +291,14 @@ class PostgresItineraryRepository:
         with self.db.connect() as conn:
             self._lock_revision(conn, trip_id, actor, revision)
             removed = remove_entry(conn, trip_id, entry_id)
+            if removed:
+                self._bump(conn, trip_id)
+            return removed
+
+    def delete_attachment(self, trip_id: UUID, actor: UUID, revision: int, attachment_id: UUID) -> bool:
+        with self.db.connect() as conn:
+            self._lock_revision(conn, trip_id, actor, revision)
+            removed = delete_section_photo(conn, trip_id, attachment_id)
             if removed:
                 self._bump(conn, trip_id)
             return removed
@@ -392,10 +401,16 @@ class PostgresItineraryRepository:
     def update_preferences(self, trip_id: UUID, actor: UUID, draft: ItineraryPreferences) -> None:
         with self.db.connect() as conn:
             self._lock_revision(conn, trip_id, actor, draft.expected_revision)
-            conn.execute(
-                "UPDATE trips SET title = %s, itinerary_mode = %s, revision = revision + 1 WHERE id = %s",
-                (draft.title, draft.itinerary_mode, trip_id),
-            )
+            if "time_zone" in draft.model_fields_set:
+                conn.execute(
+                    "UPDATE trips SET title = %s, itinerary_mode = %s, time_zone = %s, revision = revision + 1 WHERE id = %s",
+                    (draft.title, draft.itinerary_mode, draft.time_zone, trip_id),
+                )
+            else:
+                conn.execute(
+                    "UPDATE trips SET title = %s, itinerary_mode = %s, revision = revision + 1 WHERE id = %s",
+                    (draft.title, draft.itinerary_mode, trip_id),
+                )
 
     def update_columns(self, trip_id: UUID, actor: UUID, draft: ItineraryColumnsEdit) -> None:
         with self.db.connect() as conn:

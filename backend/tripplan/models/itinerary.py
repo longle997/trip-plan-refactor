@@ -1,6 +1,7 @@
 from datetime import date
 from typing import Annotated, Literal, Self
 from uuid import UUID
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
@@ -99,6 +100,19 @@ class ItineraryColumnsEdit(RevisionCheck):
 class ItineraryPreferences(RevisionCheck):
     title: TripTitle
     itinerary_mode: ItineraryMode = Field(alias="itineraryMode")
+    time_zone: Annotated[str, StringConstraints(min_length=1, max_length=64, pattern=r"^[^\x00]*$")] | None = Field(
+        default=None, alias="timeZone",
+    )
+
+    @model_validator(mode="after")
+    def validate_time_zone(self) -> Self:
+        if self.time_zone is None:
+            return self
+        try:
+            ZoneInfo(self.time_zone)
+        except ZoneInfoNotFoundError as error:
+            raise ValueError("Unknown time zone.") from error
+        return self
 
 
 class DayEdit(RevisionCheck):
@@ -148,6 +162,7 @@ class TripSummary(BaseModel):
     title: str
     start_date: date | None = Field(serialization_alias="startDate")
     end_date: date | None = Field(serialization_alias="endDate")
+    time_zone: str | None = Field(default=None, serialization_alias="timeZone")
 
 
 class ListedTrip(TripSummary):

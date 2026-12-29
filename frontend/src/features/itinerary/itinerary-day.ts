@@ -9,8 +9,22 @@ export function tripTimeZone(trip?: { timeZone?: string | null }) {
   return value || null
 }
 
-export function effectiveTripTimeZone(trip?: { timeZone?: string | null }) {
-  return tripTimeZone(trip) || deviceTimeZone()
+const VIETNAM_PLACES = [
+  'việt nam', 'viet nam', 'vietnam', 'hà nội', 'ha noi', 'hanoi',
+  'hồ chí minh', 'ho chi minh', 'sài gòn', 'sai gon', 'saigon',
+  'đà lạt', 'da lat', 'dalat', 'đà nẵng', 'da nang', 'nha trang',
+  'hội an', 'hoi an', 'huế', 'hue', 'phú quốc', 'phu quoc',
+  'vũng tàu', 'vung tau', 'cần thơ', 'can tho', 'ninh bình', 'ninh binh',
+  'sapa', 'sa pa', 'hạ long', 'ha long',
+]
+
+export function vietnamTimeZoneHint(place: string | undefined) {
+  const text = String(place || '').normalize('NFC').toLowerCase()
+  return text && VIETNAM_PLACES.some(name => text.includes(name)) ? 'Asia/Ho_Chi_Minh' : null
+}
+
+export function effectiveTripTimeZone(trip?: { timeZone?: string | null; city?: string; title?: string }) {
+  return tripTimeZone(trip) || vietnamTimeZoneHint(trip?.city) || vietnamTimeZoneHint(trip?.title) || deviceTimeZone()
 }
 
 export function isoDateInTimeZone(timeZone: string | null | undefined, now = new Date()) {

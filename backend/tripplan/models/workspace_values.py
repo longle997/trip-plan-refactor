@@ -9,7 +9,7 @@ class InvalidWorkspace(Exception):
 
 
 _FIELDS = {
-    "lodging": ("name", "location", "phone"),
+    "lodging": ("name", "location", "phone", "lat", "lng"),
     "ride": ("name", "mode", "start", "arrival", "pickup", "phone", "date", "arrivalDate"),
     "rental": ("name", "phone", "location", "pickupDate", "returnDate"),
     "check-in": ("name", "location", "fee"),
@@ -75,4 +75,21 @@ def builtin_values(kind: EntryKind, values: dict[str, str]) -> dict[str, str]:
             raise InvalidWorkspace("Enter both opening and closing times, or leave both blank.")
         if clean["eaten"] not in ("", "yes", "no"):
             raise InvalidWorkspace("The eaten status must be yes or no.")
+    if kind == "lodging":
+        lat, lng = clean.get("lat", ""), clean.get("lng", "")
+        if bool(lat) != bool(lng):
+            raise InvalidWorkspace("A lodging pin needs both latitude and longitude.")
+        if lat:
+            try:
+                latitude, longitude = float(lat), float(lng)
+            except ValueError as error:
+                raise InvalidWorkspace("Use numeric lodging coordinates.") from error
+            if not (-90 <= latitude <= 90 and -180 <= longitude <= 180):
+                raise InvalidWorkspace("Lodging coordinates are out of range.")
+            if not (latitude == latitude and longitude == longitude):
+                raise InvalidWorkspace("Use numeric lodging coordinates.")
+            clean["lat"], clean["lng"] = lat, lng
+        else:
+            clean.pop("lat", None)
+            clean.pop("lng", None)
     return clean

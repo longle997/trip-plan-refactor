@@ -32,10 +32,22 @@ async function requestResponse(path: string, options?: RequestInit, accept = 'ap
   return response
 }
 
+let inFlightWrites = 0
+
+export function mutationInFlight() {
+  return inFlightWrites > 0
+}
+
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
-  const response = await requestResponse(path, options)
-  if (response.status === 204) return undefined as T
-  return (await response.json()) as T
+  const mutating = Boolean(options?.method && options.method !== 'GET')
+  if (mutating) inFlightWrites += 1
+  try {
+    const response = await requestResponse(path, options)
+    if (response.status === 204) return undefined as T
+    return (await response.json()) as T
+  } finally {
+    if (mutating) inFlightWrites = Math.max(0, inFlightWrites - 1)
+  }
 }
 
 function dayPath(tripId: string, dayId?: string) {
@@ -187,6 +199,11 @@ export const tripApi = {
   listAttachments(tripId: string, signal?: AbortSignal, viewKey?: string) {
     return request<TripAttachment[]>('/trips/' + encodeURIComponent(tripId) + '/attachments', {
       signal, headers: viewKey ? { 'X-Trip-View-Key': viewKey } : undefined,
+    })
+  },
+  deleteAttachment(tripId: string, attachmentId: string, expectedRevision: number) {
+    return request<void>('/trips/' + encodeURIComponent(tripId) + '/attachments/' + encodeURIComponent(attachmentId), {
+      method: 'DELETE', body: JSON.stringify({ expectedRevision, confirm: true }),
     })
   },
   async readAttachment(tripId: string, attachmentId: string, mimeType: TripAttachment['mimeType'], signal?: AbortSignal, viewKey?: string) {

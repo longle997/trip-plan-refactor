@@ -8,7 +8,7 @@ from .attachments import ManualPhotoInput
 from .common import RequestModel, RevisionCheck
 
 
-BuiltinColumnKind = Literal["lodging", "ride", "rental"]
+BuiltinColumnKind = Literal["lodging", "ride", "rental", "expense"]
 EntryKind = Literal["lodging", "ride", "rental", "check-in", "food", "custom"]
 EntryKey = Annotated[str, StringConstraints(min_length=1, max_length=40)]
 
@@ -27,10 +27,14 @@ class EntryFields(RequestModel):
 
 class EntryEdit(EntryFields, RevisionCheck):
     photo: ManualPhotoInput | None = None
+    photos: list[ManualPhotoInput] = Field(default_factory=list, max_length=12)
 
     @model_validator(mode="after")
     def validate_photo(self) -> Self:
-        if self.photo is not None and self.kind not in ("lodging", "food", "check-in"):
+        uploads = [*self.photos]
+        if self.photo is not None:
+            uploads.append(self.photo)
+        if uploads and self.kind not in ("lodging", "food", "check-in"):
             raise ValueError("Only lodging, food, and check-in entries can take a photo.")
         return self
 

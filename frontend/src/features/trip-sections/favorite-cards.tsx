@@ -4,17 +4,19 @@ import type { SectionEntry } from '@/shared/lib/contracts'
 import { useLanguage } from '@/shared/lib/i18n'
 import { cn } from '@/shared/lib/utils'
 import { FavoriteCountedActions } from './favorite-actions'
+import { displayOrEmpty, nextEatenStatus } from './favorite-display'
 import { favoriteMapQuery, placeSelectionKey, type FavoriteKind } from './favorite-import'
 import { RowActions, useRowPresentation, type EditRow } from './row-presentation'
 import { sectionCopy } from './section-copy'
 
-export function FavoriteCards({ rows, kind, editable, edit, addPhoto, addToItinerary, votePicker = false, selectedKeys, onToggleSelect }: {
+export function FavoriteCards({ rows, kind, editable, edit, addPhoto, addToItinerary, votePicker = false, selectedKeys, onToggleSelect, onToggleEaten }: {
   rows: SectionEntry[]; kind: FavoriteKind; editable: boolean; edit: EditRow
   addPhoto?: (row: SectionEntry, trigger: HTMLElement) => void
   addToItinerary?: (row: SectionEntry) => void
   votePicker?: boolean
   selectedKeys?: Set<string>
   onToggleSelect?: (row: SectionEntry) => void
+  onToggleEaten?: (row: SectionEntry, eaten: 'yes' | 'no') => void
 }) {
   const { language, t } = useLanguage()
   const copy = sectionCopy[language]
@@ -36,10 +38,18 @@ export function FavoriteCards({ rows, kind, editable, edit, addPhoto, addToItine
           {!food && <div className="flex size-9 items-center justify-center rounded-lg bg-secondary text-primary"><MapPin className="size-4" aria-hidden="true" /></div>}
           {food && <div className="grid min-w-0 justify-items-start gap-1.5">
             <h3 className="text-sm font-bold wrap-break-word text-primary">{name}</h3>
-            <span className={cn('rounded-full px-2 py-0.5 text-xs font-semibold',
-              eaten === 'yes' ? 'bg-secondary text-primary' : 'bg-muted text-muted-foreground')}>
-              {eaten === 'yes' ? copy.eaten : copy.uneaten}
-            </span>
+            {editable && onToggleEaten
+              ? <label className={cn('inline-flex min-h-8 items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-semibold',
+                eaten === 'yes' ? 'bg-secondary text-primary' : 'bg-muted text-muted-foreground')}>
+                <input type="checkbox" className="size-3.5 accent-primary" checked={eaten === 'yes'}
+                  aria-label={`${copy.eaten} ${name}`}
+                  onChange={() => onToggleEaten(row, nextEatenStatus(eaten))} />
+                <span>{eaten === 'yes' ? copy.eaten : copy.uneaten}</span>
+              </label>
+              : <span className={cn('rounded-full px-2 py-0.5 text-xs font-semibold',
+                eaten === 'yes' ? 'bg-secondary text-primary' : 'bg-muted text-muted-foreground')}>
+                {eaten === 'yes' ? copy.eaten : copy.uneaten}
+              </span>}
           </div>}
           {votePicker && editable && onToggleSelect
             ? <label className="inline-flex min-h-9 items-center">
@@ -54,12 +64,12 @@ export function FavoriteCards({ rows, kind, editable, edit, addPhoto, addToItine
         {!food && <h3 className="text-sm font-bold wrap-break-word text-primary">{name}</h3>}
         {location && <p className="text-sm wrap-break-word text-muted-foreground">{location}</p>}
         {food ? <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-          {price && <span className="inline-flex items-center gap-1"><Banknote className="size-3.5" aria-hidden="true" />{amount(price)}</span>}
-          {opens && closes && <span className="inline-flex items-center gap-1"><Clock3 className="size-3.5" aria-hidden="true" />{clock(opens)} – {clock(closes)}</span>}
-        </div> : fee && <div className="flex items-center gap-1.5 rounded-md border border-border-subtle bg-muted px-2 py-2 text-sm font-semibold">
-          <Banknote className="size-4" aria-hidden="true" />{amount(fee)}
+          <span className="inline-flex items-center gap-1"><Banknote className="size-3.5" aria-hidden="true" />{displayOrEmpty(price ? amount(price) : '', t('noPrice'))}</span>
+          <span className="inline-flex items-center gap-1"><Clock3 className="size-3.5" aria-hidden="true" />{opens && closes ? <>{clock(opens)} – {clock(closes)}</> : t('noHours')}</span>
+        </div> : <div className="flex items-center gap-1.5 rounded-md border border-border-subtle bg-muted px-2 py-2 text-sm font-semibold">
+          <Banknote className="size-4" aria-hidden="true" />{displayOrEmpty(fee ? amount(fee) : '', t('noAdmissionFee'))}
         </div>}
-        <EntryAttachments targetId={row.id} title={name} wide />
+        <EntryAttachments targetId={row.id} title={name} wide emptyLabel={t('noPhotos')} />
         {(mapQuery || (editable && addPhoto && addToItinerary)) && <div className="border-t border-border-subtle pt-2">
           <FavoriteCountedActions name={name} mapLink={mapQuery ? map(mapQuery) : null}
             editable={editable && Boolean(addPhoto && addToItinerary)}

@@ -13,6 +13,7 @@ import { ColumnsDialog } from '../itinerary/columns-dialog'
 import { pollCopy } from '../polls/poll-copy'
 import { PollDialog } from '../polls/poll-dialog'
 import { WorkspaceDialog } from '../workspace/workspace-dialog'
+import { tripCity } from '../itinerary/weather'
 import { EntryEditor } from './entry-editor'
 import { addLabel, entryFields } from './fields'
 import { FavoriteCards } from './favorite-cards'
@@ -247,14 +248,18 @@ export function SectionPanel({ active, trip, updated, initialEntry, onAddToItine
       {visible.length ? (favoriteKind
         ? <FavoriteCards rows={visible} kind={favoriteKind} editable={editable} edit={openRow} addPhoto={openRowPhoto}
           addToItinerary={onAddToItinerary ? row => onAddToItinerary(favoriteActivityLocation(row)) : undefined}
-          votePicker={votePickerOpen} selectedKeys={selectedPlaces} onToggleSelect={togglePlaceSelection} />
+          votePicker={votePickerOpen} selectedKeys={selectedPlaces} onToggleSelect={togglePlaceSelection}
+          onToggleEaten={async (row, eaten) => updated(await tripApi.saveSectionEntry(trip.id, {
+            kind: 'food', values: { ...row.values, eaten }, sectionId: null,
+          }, trip.revision, row.id))} />
         : <SectionRows rows={visible} fields={fields} kind={kind} editable={editable} edit={openRow} addPhoto={openRowPhoto} />)
         : <p role="status" className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">{t(rows.length ? 'sectionNoResults' : 'sectionEmpty')}</p>}
     </CardContent>
     {editing && editable && <EntryEditor kind={kind} row={editing.entry} photoOnly={editing.photoOnly} prefillName={editing.prefillName} fields={fields} close={close}
+      city={tripCity(trip)}
       remove={editing.remove && editing.entry ? async () => updated(await tripApi.deleteSectionEntry(trip.id, editing.entry!.id, editing.revision)) : undefined}
-      save={async (values, photo) => updated(await tripApi.saveSectionEntry(trip.id, {
-        kind, values, sectionId: definition?.id ?? null, ...(photo ? { photo } : {}),
+      save={async (values, photos) => updated(await tripApi.saveSectionEntry(trip.id, {
+        kind, values, sectionId: definition?.id ?? null, ...(photos?.length ? { photos } : {}),
       }, editing.revision, editing.entry?.id))} />}
     {definition && editable && rename && <CustomTitleEditor trip={trip} custom={definition} close={close} updated={updated} />}
     {editable && pollFromPlaces && <PollDialog

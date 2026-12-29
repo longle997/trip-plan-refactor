@@ -60,6 +60,7 @@ export type ItineraryMode = 'grouped' | 'chronological'
 export interface TripPreferences {
   title: string
   itineraryMode: ItineraryMode
+  timeZone?: string | null
   expectedRevision: number
 }
 
@@ -75,13 +76,14 @@ export type SectionId = BuiltinSectionId | `${string}-${string}-${string}-${stri
 export type EntryKind = 'lodging' | 'ride' | 'rental' | 'check-in' | 'food' | 'custom'
 export interface SectionEntryDraft {
   photo?: PhotoUpload
+  photos?: PhotoUpload[]
   kind: EntryKind
   sectionId: SectionId | null
   values: Record<string, string>
 }
 export interface SectionEntry extends Omit<SectionEntryDraft, 'photo'> { id: string }
 export interface CustomSection { id: SectionId; title: string; columns: ItineraryColumn[] }
-export type BuiltinColumnKind = 'lodging' | 'ride' | 'rental'
+export type BuiltinColumnKind = 'lodging' | 'ride' | 'rental' | 'expense'
 export interface SectionData {
   entries: SectionEntry[]
   customSections: CustomSection[]
@@ -93,6 +95,7 @@ export interface Member extends MemberDraft { id: string }
 
 export interface Trip extends TripSummary {
   itineraryMode: ItineraryMode
+  timeZone?: string | null
   revision: number
   access: 'owner' | 'editor' | 'viewer'
   days: TripDay[]
@@ -127,6 +130,7 @@ export interface ExpenseDraft {
   notes: string
   activityId: string | null
   receipt?: PhotoUpload
+  values?: Record<string, string>
 }
 
 export interface Expense extends Omit<ExpenseDraft, 'receipt'> { id: string; payerName: string }

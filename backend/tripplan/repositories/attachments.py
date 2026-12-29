@@ -59,6 +59,21 @@ def append_section_photo(conn: Connection[DictRow], trip: UUID, entry: UUID, kin
     )
 
 
+def delete_section_photo(conn: Connection[DictRow], trip: UUID, attachment: UUID) -> bool:
+    row = conn.execute(
+        "SELECT expense_id FROM trip_workbook_attachments WHERE trip_id = %s AND id = %s",
+        (trip, attachment),
+    ).fetchone()
+    if row is None:
+        return False
+    if row["expense_id"] is not None:
+        raise InvalidManualPhoto("Expense receipts cannot be deleted from the photo viewer.")
+    return conn.execute(
+        "DELETE FROM trip_workbook_attachments WHERE trip_id = %s AND id = %s AND entry_id IS NOT NULL",
+        (trip, attachment),
+    ).rowcount == 1
+
+
 class AttachmentRepository:
     def __init__(self, db: PostgresDatabase):
         self.db = db

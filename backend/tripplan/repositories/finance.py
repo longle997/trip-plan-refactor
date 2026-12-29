@@ -4,8 +4,12 @@ from uuid import UUID
 
 from psycopg import Connection
 from psycopg.rows import DictRow
+from psycopg.types.json import Jsonb
 
 from ..models.finance import Contribution, ContributionEdit, Expense, ExpenseEdit, FinanceLedger, Fund
+from ..models.workspace_values import InvalidWorkspace
+from .itinerary_columns import check_values
+from .workspace import load_builtin_columns
 
 
 class InvalidFinance(Exception):
@@ -31,7 +35,8 @@ def load_ledger(conn: Connection[DictRow], trip: UUID) -> FinanceSnapshot:
         **row, "amount": str(int(row["amount"])), "participant_ids": participant_ids[row["id"]],
     }) for row in conn.execute(
         """
-        SELECT e.id, e.title, e.amount, e.date, e.time, e.payer_id, m.name AS payer_name, e.split_mode, e.notes, e.activity_id
+        SELECT e.id, e.title, e.amount, e.date, e.time, e.payer_id, m.name AS payer_name, e.split_mode, e.notes, e.activity_id,
+               e.values_json AS values
         FROM trip_expenses e JOIN trip_members m ON m.trip_id = e.trip_id AND m.id = e.payer_id
         WHERE e.trip_id = %s ORDER BY e.position
         """, (trip,),
@@ -94,7 +99,7 @@ def write_expense(
     previous = None
     if edit:
         previous = conn.execute(
-            "SELECT payer_id, activity_id FROM trip_expenses WHERE trip_id = %s AND id = %s",
+            "SELECT payer_id, activity_id, values_json FROM trip_expenses WHERE trip_id = %s AND id = %s",
             (trip, expense),
         ).fetchone()
         if previous is None:
@@ -116,12 +121,26 @@ def write_expense(
     ).fetchone():
         raise InvalidFinance("The linked activity does not belong to this trip.")
 
+    if "values" in draft.model_fields_set or previous is None:
+        extra: dict[UUID, str] = {}
+        for raw_id, value in draft.values.items():
+            try:
+                column_id = UUID(raw_id)
+            except ValueError:
+                raise InvalidWorkspace("That custom column does not exist.") from None
+            if str(column_id) != raw_id:
+                raise InvalidWorkspace("Use the exact custom column ID.")
+            extra[column_id] = value.strip()
+        columns = load_builtin_columns(conn, trip).get("expense", [])
+        values = {str(key): value for key, value in check_values(columns, extra).items()}
+    else:
+        values = previous["values_json"] or {}
     data = (draft.title, int(draft.amount), draft.date, draft.time, draft.payer_id,
-            draft.split_mode, draft.notes, activity)
+            draft.split_mode, draft.notes, activity, Jsonb(values))
     if edit:
         conn.execute(
             "UPDATE trip_expenses SET title = %s, amount = %s, date = %s, time = %s, payer_id = %s, "
-            "split_mode = %s, notes = %s, activity_id = %s WHERE trip_id = %s AND id = %s",
+            "split_mode = %s, notes = %s, activity_id = %s, values_json = %s WHERE trip_id = %s AND id = %s",
             (*data, trip, expense),
         )
         conn.execute(
@@ -129,8 +148,8 @@ def write_expense(
         )
     else:
         conn.execute(
-            "INSERT INTO trip_expenses (title, amount, date, time, payer_id, split_mode, notes, activity_id, trip_id, id) "
-            "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+            "INSERT INTO trip_expenses (title, amount, date, time, payer_id, split_mode, notes, activity_id, values_json, trip_id, id) "
+            "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
             (*data, trip, expense),
         )
     if draft.participant_ids:

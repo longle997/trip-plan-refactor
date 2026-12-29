@@ -76,17 +76,23 @@ class ItineraryService:
         self.repository.update_sections(trip_id, actor, draft.expected_revision, draft.sections)
 
     def save_section_entry(self, trip_id: UUID, actor: UUID, draft: EntryEdit, entry_id: UUID | None = None) -> None:
-        entry = SectionEntry(id=entry_id or uuid4(), **draft.model_dump(exclude={"expected_revision", "photo"}))
-        photo = draft.photo
+        entry = SectionEntry(id=entry_id or uuid4(), **draft.model_dump(exclude={"expected_revision", "photo", "photos"}))
+        uploads = [*draft.photos]
+        if draft.photo is not None:
+            uploads.append(draft.photo)
         if not self.repository.save_section_entry(
             trip_id, actor, draft.expected_revision, entry, edit=entry_id is not None,
-            prepare_photo=(lambda: prepare_manual_photo(photo)) if photo is not None else None,
+            prepare_photos=[(lambda item=item: prepare_manual_photo(item)) for item in uploads],
         ):
             raise NotFound("Workspace row or custom section not found.")
 
     def delete_section_entry(self, trip_id: UUID, actor: UUID, revision: int, entry_id: UUID) -> None:
         if not self.repository.delete_section_entry(trip_id, actor, revision, entry_id):
             raise NotFound("Workspace row not found.")
+
+    def delete_attachment(self, trip_id: UUID, actor: UUID, revision: int, attachment_id: UUID) -> None:
+        if not self.repository.delete_attachment(trip_id, actor, revision, attachment_id):
+            raise NotFound("Attachment not found.")
 
     def save_custom_section(
         self, trip_id: UUID, actor: UUID, draft: CustomSectionEdit, section_id: UUID | None = None,

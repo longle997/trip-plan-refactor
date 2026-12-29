@@ -20,6 +20,7 @@ export function ExpenseList({ trip, expenses, canEdit, c, locale, onEdit, onRemo
   trip: Trip; expenses: Expense[]; canEdit: boolean; c: FinanceCopy; locale: string
   onEdit: (item: Expense, trigger: HTMLButtonElement) => void; onRemove: (item: Expense, trigger: HTMLButtonElement) => void
 }) {
+  const expenseColumns = trip.sectionData.builtinColumns?.expense ?? []
   if (!expenses.length) return <p className="text-sm text-muted-foreground">{c.empty}</p>
   const names = new Map([...trip.finance.settlement.rows.map(item => [item.memberId, item.name] as const), ...trip.members.map(item => [item.id, item.name] as const)])
   const activityNames = new Map(trip.days.flatMap(day => day.activities.map(item => [item.id, item.title] as const)))
@@ -31,14 +32,15 @@ export function ExpenseList({ trip, expenses, canEdit, c, locale, onEdit, onRemo
   return <>
     <div className="hidden min-w-0 overflow-x-auto rounded-lg border border-border lg:block">
       <table aria-label={c.expenses} className="w-full min-w-[40rem] table-fixed text-left">
-        <thead><tr>{[c.title, c.amount, c.payer, c.participants, c.date, c.notes, ...(canEdit ? [c.actions] : [])].map((label, index) =>
-          <th key={label} scope="col" className={headClass + (index === 0 ? ' w-[23%]' : label === c.actions ? ' w-24 text-right' : '')}>{label}</th>)}</tr></thead>
+        <thead><tr>{[c.title, c.amount, c.payer, c.participants, c.date, ...expenseColumns.map(column => column.label), c.notes, ...(canEdit ? [c.actions] : [])].map((label, index) =>
+          <th key={label + String(index)} scope="col" className={headClass + (index === 0 ? ' w-[23%]' : label === c.actions ? ' w-24 text-right' : '')}>{label}</th>)}</tr></thead>
         <tbody>{expenses.map(item => <tr key={item.id} className="last:[&>td]:border-b-0">
           <td className={cellClass}><span className="font-semibold">{item.title}</span><div><EntryAttachments targetId={item.id} title={item.title} receipt /></div>{linkedTitle(item) && <small className="mt-1 block text-muted-foreground">{linkedTitle(item)}</small>}</td>
           <td className={cellClass + ' font-bold tabular-nums'}>{formatVnd(item.amount, locale)}</td>
           <td className={cellClass}>{item.payerName}</td>
           <td className={cellClass}>{participants(item)}</td>
           <td className={cellClass}>{item.date ? <time dateTime={item.date}>{formatDate(item.date, locale)}</time> : c.none}{item.time && <time className="block text-muted-foreground" dateTime={item.time}>{item.time}</time>}</td>
+          {expenseColumns.map(column => <td key={column.id} className={cellClass}>{item.values?.[column.id] || c.none}</td>)}
           <td className={cellClass}>{item.notes || c.none}</td>
           {canEdit && <td className={cellClass}>{actions(item)}</td>}
         </tr>)}</tbody>
@@ -57,6 +59,7 @@ export function ExpenseList({ trip, expenses, canEdit, c, locale, onEdit, onRemo
           <div className="min-w-0"><dt className="text-xs text-muted-foreground">{c.participants}</dt><dd className="wrap-anywhere">{participants(item)}</dd></div>
           {item.time && <div><dt className="text-xs text-muted-foreground">{c.time}</dt><dd><time dateTime={item.time}>{item.time}</time></dd></div>}
           {linkedTitle(item) && <div className="min-w-0"><dt className="text-xs text-muted-foreground">{c.activity}</dt><dd className="wrap-anywhere">{linkedTitle(item)}</dd></div>}
+          {expenseColumns.map(column => item.values?.[column.id] ? <div key={column.id} className="min-w-0"><dt className="text-xs text-muted-foreground">{column.label}</dt><dd className="wrap-anywhere">{item.values[column.id]}</dd></div> : null)}
           {item.notes && <div className="col-span-2 min-w-0"><dt className="text-xs text-muted-foreground">{c.notes}</dt><dd className="whitespace-pre-wrap wrap-anywhere">{item.notes}</dd></div>}
         </dl>
         {canEdit && <div className="mt-2">{actions(item)}</div>}

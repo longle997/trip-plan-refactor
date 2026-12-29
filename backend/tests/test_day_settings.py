@@ -225,11 +225,27 @@ class DaySettingsTests(TestCase):
         updated = self.trip()
         self.assertEqual(updated["title"], "Revised itinerary")
         self.assertEqual(updated["itineraryMode"], "chronological")
+        self.assertIsNone(updated.get("timeZone"))
         self.assertEqual(updated["days"], before["days"])
+        zoned = self.client.put(endpoint, json={
+            "title": "Revised itinerary", "itineraryMode": "chronological",
+            "timeZone": "Asia/Ho_Chi_Minh", "expectedRevision": updated["revision"],
+        }).raise_for_status().json()
+        self.assertEqual(zoned["timeZone"], "Asia/Ho_Chi_Minh")
+        self.assertEqual(self.client.put(endpoint, json={
+            "title": "Revised itinerary", "itineraryMode": "chronological",
+            "timeZone": "Not/AZone", "expectedRevision": zoned["revision"],
+        }).status_code, 422)
+        kept = self.client.put(endpoint, json={
+            "title": "Revised itinerary", "itineraryMode": "grouped",
+            "expectedRevision": zoned["revision"],
+        }).raise_for_status().json()
+        self.assertEqual(kept["timeZone"], "Asia/Ho_Chi_Minh")
+        self.assertEqual(kept["itineraryMode"], "grouped")
         self.assertEqual(self.client.put(endpoint, json={
             "title": "Stale title", "itineraryMode": "grouped", "expectedRevision": before["revision"],
         }).status_code, 409)
-        self.assertEqual(self.trip(), updated)
+        self.assertEqual(self.trip(), kept)
 
     def test_activity_day_part_is_independent_of_start_time(self):
         day = self.trip()["days"][0]

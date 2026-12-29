@@ -7,7 +7,7 @@ from psycopg.types.json import Jsonb
 
 from ..models.columns import ItineraryColumn
 from ..models.navigation import MAX_CUSTOM_SECTIONS
-from ..models.workspace import BuiltinColumnKind, CustomSection, EntryKind, SectionData, SectionEntry
+from ..models.workspace import BuiltinColumnKind, CustomSection, SectionData, SectionEntry
 from ..models.workspace_values import InvalidWorkspace, builtin_fields, builtin_values, validated_name
 from .itinerary_columns import check_values
 
@@ -154,7 +154,7 @@ def write_builtin_columns(
 
 
 def _change_columns(
-    conn: Connection[DictRow], trip_id: UUID, kind: EntryKind, section_id: UUID | None,
+    conn: Connection[DictRow], trip_id: UUID, kind: str, section_id: UUID | None,
     previous: list[ItineraryColumn], columns: list[ItineraryColumn], confirmed: list[UUID],
 ) -> None:
     before = {column.id: column for column in previous}
@@ -162,6 +162,7 @@ def _change_columns(
     removed = before.keys() - after.keys()
     if removed != set(confirmed) or len(removed) != len(confirmed):
         raise InvalidWorkspace("Confirm removal of the specified columns and their values.")
+    expense = kind == "expense"
     scope = (trip_id, kind, section_id)
     for key in before.keys() & after.keys():
         if before[key].kind != after[key].kind:
@@ -169,18 +170,28 @@ def _change_columns(
         if before[key].kind != "select" or set(before[key].options) <= set(after[key].options):
             continue
         still_used = conn.execute(
+            "SELECT 1 FROM trip_expenses WHERE trip_id = %s AND values_json ? %s "
+            "AND NOT (values_json ->> %s = ANY(%s)) LIMIT 1"
+            if expense else
             "SELECT 1 FROM trip_section_entries WHERE trip_id = %s AND kind = %s "
             "AND section_id IS NOT DISTINCT FROM %s "
             "AND values_json ? %s AND NOT (values_json ->> %s = ANY(%s)) LIMIT 1",
-            (*scope, str(key), str(key), after[key].options),
+            (trip_id, str(key), str(key), after[key].options) if expense else (*scope, str(key), str(key), after[key].options),
         ).fetchone()
         if still_used:
             raise InvalidWorkspace("A row still uses that option. Update its value first.")
     if removed:
         keys = [str(item) for item in removed]
-        conn.execute(
-            "UPDATE trip_section_entries SET values_json = values_json - %s::text[] "
-            "WHERE trip_id = %s AND kind = %s AND section_id IS NOT DISTINCT FROM %s "
-            "AND values_json ?| %s::text[]",
-            (keys, *scope, keys),
-        )
+        if expense:
+            conn.execute(
+                "UPDATE trip_expenses SET values_json = values_json - %s::text[] "
+                "WHERE trip_id = %s AND values_json ?| %s::text[]",
+                (keys, trip_id, keys),
+            )
+        else:
+            conn.execute(
+                "UPDATE trip_section_entries SET values_json = values_json - %s::text[] "
+                "WHERE trip_id = %s AND kind = %s AND section_id IS NOT DISTINCT FROM %s "
+                "AND values_json ?| %s::text[]",
+                (keys, *scope, keys),
+            )

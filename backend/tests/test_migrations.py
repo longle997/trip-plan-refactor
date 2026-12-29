@@ -144,6 +144,47 @@ class MigrationTests(TestCase):
             self.assertEqual(conn.execute("SELECT lat, lng FROM activities").fetchone(), {"lat": 11.94, "lng": 108.44})
         self.assertEqual(status(db)[-1], VERSIONS[-1])
 
+    def test_downgrade_refuses_to_discard_expense_columns_or_time_zones(self):
+        trip = "10000000-0000-0000-0000-000000000003"
+        member = "10000000-0000-0000-0000-000000000004"
+        expense = "10000000-0000-0000-0000-000000000005"
+
+        def refuse(message, seed, probe, expected):
+            db = PostgresDatabase(create_schema(self))
+            with db.connect() as conn:
+                seed(conn)
+            with self.assertRaisesRegex(RaiseException, message):
+                migrate(db, 19)
+            with db.connect() as conn:
+                self.assertEqual(conn.execute(probe).fetchone(), expected)
+            self.assertEqual(status(db)[-1], VERSIONS[-1])
+
+        with self.subTest("expense columns"):
+            refuse("saved expense columns", lambda conn: (
+                conn.execute("INSERT INTO trips (id, title, start_date, end_date) VALUES (%s, 'Saved', '2027-01-01', '2027-01-01')", (trip,)),
+                conn.execute(
+                    "INSERT INTO trip_builtin_columns (trip_id, kind, columns) "
+                    "VALUES (%s, 'expense', %s::jsonb)",
+                    (trip, '[{"id":"c1","label":"X","kind":"text"}]'),
+                ),
+            ), "SELECT kind FROM trip_builtin_columns", {"kind": "expense"})
+        with self.subTest("expense column values"):
+            refuse("saved expense column values", lambda conn: (
+                conn.execute("INSERT INTO trips (id, title, start_date, end_date) VALUES (%s, 'Saved', '2027-01-01', '2027-01-01')", (trip,)),
+                conn.execute("INSERT INTO trip_members (id, trip_id, name) VALUES (%s, %s, 'An')", (member, trip)),
+                conn.execute(
+                    "INSERT INTO trip_expenses (id, trip_id, title, amount, payer_id, split_mode, values_json) "
+                    "VALUES (%s, %s, 'Taxi', 1000, %s, 'all', %s::jsonb)",
+                    (expense, trip, member, '{"k":"v"}'),
+                ),
+            ), "SELECT values_json FROM trip_expenses", {"values_json": {"k": "v"}})
+        with self.subTest("time zones"):
+            refuse("saved trip time zones", lambda conn: conn.execute(
+                "INSERT INTO trips (id, title, start_date, end_date, time_zone) "
+                "VALUES (%s, 'Saved', '2027-01-01', '2027-01-01', 'Asia/Ho_Chi_Minh')",
+                (trip,),
+            ), "SELECT time_zone FROM trips", {"time_zone": "Asia/Ho_Chi_Minh"})
+
     def test_downgrade_refuses_to_discard_roster_rows(self):
         db = PostgresDatabase(create_schema(self))
         trip = "10000000-0000-0000-0000-000000000003"

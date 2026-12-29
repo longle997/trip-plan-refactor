@@ -1,7 +1,7 @@
 import { TripAttachmentScope } from '@/features/attachments/trip-attachments'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Columns3, Clock3, FileSpreadsheet, Plus, Settings2, Sunrise } from 'lucide-react'
-import { tripApi } from '@/shared/lib/api'
+import { ApiError, mutationInFlight, tripApi } from '@/shared/lib/api'
 import type { ActivityDraft, DaysDraft, ItineraryColumnsEdit, MemberDraft, PollCategory, Trip, TripDay, TripPreferences, WorkspaceSection } from '@/shared/lib/contracts'
 import { formatDate } from '@/shared/lib/dates'
 import { useLanguage } from '@/shared/lib/i18n'
@@ -18,7 +18,7 @@ import { MoreMenu, moreMenuItemClass } from './activity-details'
 import { DayPlan, type PlanOrder } from './day-plans'
 import { DayRouteTools } from './day-route-tools'
 import { DayNavigation } from './day-navigation'
-import { initialSelectedDayId, rememberSelectedDay } from './itinerary-day'
+import { initialSelectedDayId, rememberSelectedDay, todayIsoInTripZone } from './itinerary-day'
 import { DEFAULT_JOURNEY_MODE, dayStops, loadDayJourney, peekJourneyKm, pinCacheKey, resolveHotelPin, type JourneyModeId } from './journey'
 import { getDayJourney, getDayWeather, searchPlaces } from './maps-api'
 import { confirmedPin, dayPinState, dayRouteChips, hotelPin, type PlacePin } from './pins'
@@ -44,6 +44,7 @@ import { PollPanel } from '@/features/polls/poll-panel'
 import { optionEntryTarget } from '@/features/polls/option-entry-target'
 import { FinancePanel } from '@/features/finance/finance-panel'
 import { SectionPanel, type SectionEntryPrefill } from '@/features/trip-sections/section-panel'
+import { accessAfterPollFailure, shouldApplyPolledTrip } from '@/features/workspace/trip-refresh'
 
 function Workspace({ trip, viewKey, save, addDay, saveDays, deleteActivity, saveSettings, saveColumns, onImported, saveMember, deleteMember, saveSections }: {
   trip: Trip
@@ -66,7 +67,9 @@ function Workspace({ trip, viewKey, save, addDay, saveDays, deleteActivity, save
   const manageTrigger = useRef<HTMLButtonElement | null>(null)
   const sectionDestination = useRef(false)
   const [sectionEditor, setSectionEditor] = useState<{ mode: 'manage' | 'add' | 'reorder'; trip: Trip }>()
-  const [selected, setSelected] = useState<string | null>(() => initialSelectedDayId(trip.days, { tripId: trip.id }))
+  const [selected, setSelected] = useState<string | null>(() => initialSelectedDayId(trip.days, {
+    tripId: trip.id, today: todayIsoInTripZone(trip),
+  }))
   const [weatherByDay, setWeatherByDay] = useState<Record<string, { hours: { hour: string; icon?: string; summary?: string }[] }>>({})
   const [journeyByDay, setJourneyByDay] = useState<Record<string, number>>({})
   const [journeyProfile, setJourneyProfile] = useState<JourneyModeId>(DEFAULT_JOURNEY_MODE)
@@ -251,11 +254,11 @@ function Workspace({ trip, viewKey, save, addDay, saveDays, deleteActivity, save
         reorder={canEdit ? trigger => openSections(trigger, 'reorder') : undefined} />
       <main ref={content} className="px-2.5 pt-6 pb-[calc(var(--workspace-dock-height)+5rem+env(safe-area-inset-bottom))] sm:px-6 md:pb-20 lg:pb-10 lg:px-7">
         <div data-workspace-panel hidden={active !== 'members'}><Members trip={trip} save={saveMember} remove={deleteMember} /></div>
-        {active === 'expenses' && <div data-workspace-panel><TripAttachmentScope tripId={trip.id} revision={trip.revision} viewKey={viewKey}><FinancePanel trip={trip} updated={onImported} /></TripAttachmentScope></div>}
+        {active === 'expenses' && <div data-workspace-panel><TripAttachmentScope tripId={trip.id} revision={trip.revision} viewKey={viewKey} editable={canEdit} onTrip={onImported}><FinancePanel trip={trip} updated={onImported} /></TripAttachmentScope></div>}
         {active === 'polls' && <div data-workspace-panel><PollPanel trip={trip} updated={onImported} useOption={usePollOption} /></div>}
         {active !== 'itinerary' && active !== 'members' && active !== 'expenses' && active !== 'polls' && <div data-workspace-panel>
           {active === 'lodging' || active === 'favorites'
-            ? <TripAttachmentScope tripId={trip.id} revision={trip.revision} viewKey={viewKey}><SectionPanel key={active} active={active} trip={trip} updated={onImported}
+            ? <TripAttachmentScope tripId={trip.id} revision={trip.revision} viewKey={viewKey} editable={canEdit} onTrip={onImported}><SectionPanel key={active} active={active} trip={trip} updated={onImported}
               initialEntry={sectionPrefill?.section === active ? sectionPrefill : undefined}
               onAddToItinerary={canEdit ? location => {
                 editorTrigger.current = null
@@ -285,7 +288,7 @@ function Workspace({ trip, viewKey, save, addDay, saveDays, deleteActivity, save
               </WorkspaceActionBar>}
             </div>
             <div className="mt-4 grid min-w-0 gap-2 xl:flex xl:flex-wrap xl:items-center">
-              <DayNavigation days={trip.days} selectedDayId={currentDay?.id ?? null} onSelect={setSelected} />
+              <DayNavigation days={trip.days} selectedDayId={currentDay?.id ?? null} onSelect={setSelected} trip={trip} />
               <div role="group" aria-label={t('activityListFormat')} className="flex min-w-0 items-center gap-1 rounded-xl border border-border/50 bg-muted p-1 xl:self-start">
                 <Button aria-pressed={order === 'grouped'} variant={order === 'grouped' ? 'default' : 'ghost'}
                   className="min-h-11 flex-1 text-xs font-semibold md:text-sm" onClick={() => setOrder('grouped')}><Sunrise />{t('grouped')}</Button>
@@ -389,6 +392,29 @@ function ItineraryResource({ id, viewKey, signedIn, sessionLoading }: {
   const { t } = useLanguage()
   const load = useCallback((signal: AbortSignal) => tripApi.get(id, signal, viewKey), [id, viewKey])
   const { state, setState, retry } = useResource(load)
+  const pollReady = state.status === 'ready'
+
+  useEffect(() => {
+    if (!pollReady) return undefined
+    const tick = async () => {
+      if (document.hidden || mutationInFlight()) return
+      try {
+        const next = await tripApi.get(id, undefined, viewKey)
+        if (mutationInFlight()) return
+        setState(current => {
+          if (current.status !== 'ready' || !shouldApplyPolledTrip(current.data, next, mutationInFlight())) return current
+          return { status: 'ready', data: next }
+        })
+      } catch (error) {
+        if (!(error instanceof ApiError) || (error.status !== 401 && error.status !== 403)) return
+        setState(current => current.status === 'ready'
+          ? { status: 'ready', data: { ...current.data, access: accessAfterPollFailure(error.status, current.data.access) } }
+          : current)
+      }
+    }
+    const interval = window.setInterval(() => { void tick() }, 30_000)
+    return () => window.clearInterval(interval)
+  }, [id, viewKey, pollReady, setState])
 
   function accept(data: Trip) {
     setState(current => current.status === 'ready' && current.data.revision > data.revision
