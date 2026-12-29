@@ -1,5 +1,7 @@
 import { StrictMode, useSyncExternalStore } from 'react'
 import { createRoot } from 'react-dom/client'
+import { DraftReviewPage } from '@/features/agent/draft-review'
+import { OauthConsentPage } from '@/features/agent/oauth-consent'
 import { ItineraryPage } from '@/features/itinerary/itinerary-page'
 import { HomePage } from '@/features/trips/home-page'
 import { AuthCallback } from '@/features/session/auth-callback'
@@ -7,12 +9,8 @@ import { authReturn } from '@/features/session/auth-return'
 import { SessionProvider } from '@/features/session/session-provider'
 import { parseReadOnlyKey } from '@/features/sharing/share-link'
 import { LanguageProvider } from '@/shared/lib/i18n'
+import { appRoute } from './routes'
 import './global.css'
-
-function pathTripId(path: string) {
-  const match = /^\/trips\/([^/]+)\/?$/.exec(path)
-  try { return match ? decodeURIComponent(match[1]) : null } catch { return null }
-}
 
 function observeHash(notify: () => void) {
   window.addEventListener('hashchange', notify)
@@ -24,11 +22,14 @@ function TripRoute({ id }: { id: string }) {
   return <ItineraryPage id={id} viewKey={viewKey} />
 }
 
-const tripId = pathTripId(window.location.pathname)
+const route = appRoute(window.location.pathname)
 const root = document.getElementById('root')
 if (!root) throw new Error('TripPlan needs a page root')
 createRoot(root).render(<StrictMode>
   <LanguageProvider>{authReturn(new URL(window.location.href)) ? <AuthCallback /> : <SessionProvider>
-    {tripId ? <TripRoute id={tripId} /> : <HomePage />}
+    {route.kind === 'trip' ? <TripRoute id={route.id} />
+      : route.kind === 'draft' ? <DraftReviewPage id={route.id} />
+        : route.kind === 'consent' ? <OauthConsentPage />
+          : <HomePage />}
   </SessionProvider>}</LanguageProvider>
 </StrictMode>)

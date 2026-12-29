@@ -11,10 +11,13 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from .endpoints.agent import router as agent_router
 from .endpoints.attachments import router as attachments_router
 from .endpoints.finance import router as finance_router
 from .endpoints.itinerary import router as itinerary_router
 from .endpoints.maps import router as maps_router
+from .endpoints.mcp import router as mcp_router
+from .endpoints.oauth import router as oauth_router
 from .endpoints.polls import router as polls_router
 from .endpoints.session import router as session_router
 from .endpoints.workbook import router as workbook_router
@@ -31,9 +34,11 @@ from .repositories.itinerary import InvalidDay, MissingDay, PostgresItineraryRep
 from .repositories.itinerary_columns import InvalidColumn
 from .repositories.polls import DuplicateBallot, InvalidPoll
 from .repositories.workbook import WorkbookImportError
+from .services.agent import AgentService
 from .services.attachments import AttachmentService
 from .services.collaboration import CollaborationService, InvalidEditor
 from .services.itinerary import InvalidImport, ItineraryService, NotFound
+from .services.mcp_oauth import McpOAuth
 from .services.supabase_identity import AuthUnavailable, configured_identity
 
 
@@ -44,6 +49,9 @@ class Identity(Protocol):
 def create_app(dsn: str | None = None, *, identity: Identity | None = None) -> FastAPI:
     db = PostgresDatabase(dsn if dsn is not None else database_url())
     repository = PostgresItineraryRepository(db)
+    frontend_origin = validate_frontend_origin(
+        environ.get("TRIPPLAN_FRONTEND_ORIGIN", "http://127.0.0.1:5173")
+    )
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -51,6 +59,8 @@ def create_app(dsn: str | None = None, *, identity: Identity | None = None) -> F
         app.state.attachments = AttachmentService(AttachmentRepository(db))
         app.state.itinerary = ItineraryService(repository)
         app.state.collaboration = CollaborationService(CollaborationRepository(db))
+        app.state.agent = AgentService(db, frontend_origin)
+        app.state.oauth = McpOAuth(frontend_origin)
         async with httpx.AsyncClient(timeout=8, follow_redirects=False, trust_env=False) as maps:
             app.state.maps_client = maps
             with httpx.Client(timeout=5, follow_redirects=False, trust_env=False) as client:
@@ -58,9 +68,7 @@ def create_app(dsn: str | None = None, *, identity: Identity | None = None) -> F
                 yield
 
     app = FastAPI(title="TripPlan", lifespan=lifespan)
-    frontend_origin = validate_frontend_origin(
-        environ.get("TRIPPLAN_FRONTEND_ORIGIN", "http://127.0.0.1:5173")
-    )
+    app.state.frontend_origin = frontend_origin
     app.add_middleware(ApiAccess, frontend_origin=frontend_origin)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=(
         ["127.0.0.1", "localhost"] if is_loopback_origin(frontend_origin)
@@ -125,4 +133,7 @@ def create_app(dsn: str | None = None, *, identity: Identity | None = None) -> F
     app.include_router(session_router)
     app.include_router(workbook_router)
     app.include_router(attachments_router)
+    app.include_router(agent_router)
+    app.include_router(mcp_router)
+    app.include_router(oauth_router)
     return app

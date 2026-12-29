@@ -50,6 +50,14 @@ class HostedAccessTests(TestCase):
         for host in ("other.example", "127.0.0.1"):
             self.assertEqual(self.client.get("/api/health", headers={"Host": host}).status_code, 400)
 
+    def test_mcp_posts_from_the_plugin_host_are_not_treated_as_browser_writes(self):
+        started = self.client.post("/mcp", headers={"Origin": "https://chatgpt.com"}, json={
+            "jsonrpc": "2.0", "id": 1, "method": "initialize",
+            "params": {"protocolVersion": "2025-03-26"},
+        })
+        self.assertEqual(started.status_code, 200, started.text)
+        self.assertEqual(started.json()["result"]["serverInfo"]["name"], "go-mates")
+
 
 class TransportTests(TestCase):
     def test_tls_is_required_for_a_database_on_another_machine(self):
